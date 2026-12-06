@@ -28,6 +28,7 @@ Widget buildSheetWidget(SheetCtx ctx, Map<String, dynamic> spec) {
     'npcpowers' => NpcPowersWidget(ctx: ctx, spec: spec),
     'skillstring' => SkillStringWidget(ctx: ctx, spec: spec),
     'autoActions' => AutoActionsWidget(ctx: ctx, spec: spec),
+    'actionTree' => ActionTreeWidget(ctx: ctx, spec: spec),
     'autoSkills' => AutoSkillsWidget(ctx: ctx, spec: spec),
     'shapeshift' => ShapeshiftWidget(ctx: ctx, spec: spec),
     'summon' => SummonWidget(ctx: ctx, spec: spec),
@@ -146,6 +147,8 @@ class HeaderStat extends StatelessWidget {
       value = '${plain(total - wounds)}/${plain(total)}${temp > 0 ? ' +${plain(temp)}' : ''}';
     } else {
       value = _fmt(ctx.number('${spec['path']}'), spec['format']);
+      // "max": shown as current/max (Traveller: END 3/8).
+      if (spec['max'] is String) value = '$value/${plain(ctx.number('${spec['max']}') ?? 0)}';
     }
     final box = Container(
       constraints: const BoxConstraints(minWidth: 64),
@@ -277,7 +280,16 @@ class _ListRow extends StatelessWidget {
     final descRaw = row['description'] != null ? textAt(item, '${row['description']}') : '';
     final desc = formattedToPlain(descRaw);
     final prof = row['prof'] != null ? numAt(item, '${row['prof']}') : null;
-    final buttons = [for (final b in (row['buttons'] as List? ?? const [])) if (b is Map<String, dynamic>) b];
+    // "ifField": only for entries where that field has a value (SWADE powers
+    // without damage get no Damage button).
+    final buttons = [
+      for (final b in (row['buttons'] as List? ?? const []))
+        if (b is Map<String, dynamic> &&
+            (b['ifField'] == null || textAt(item, '${b['ifField']}').trim().isNotEmpty) &&
+            // "if": a list filter the entry must pass (3.5E: 2nd attack only with "attacks" >= 2)
+            matchesFilter(item, b['if']))
+          b
+    ];
     final tap = row['tap'] as Map<String, dynamic>?;
     final counter = row['counter'] as Map<String, dynamic>?;
     // What this entry links to (a weapon's inventory item, the library record
@@ -316,7 +328,9 @@ class _ListRow extends StatelessWidget {
                       label: '$title: ${b['label']}',
                       text: _withDetail('${b['label']}', () {
                         final kind = (b['action'] as Map)['kind'];
-                        final fgu = ctx.link.actionText(ctx.actor, '${ctx.abs(rel)}#$kind');
+                        // "#attack2": the second attack's total (PF2 / 3.5E sheets)
+                        final order = (b['action'] as Map)['order'] ?? '';
+                        final fgu = ctx.link.actionText(ctx.actor, '${ctx.abs(rel)}#$kind$order');
                         if (fgu.isNotEmpty) return fgu;
                         return kind == 'damage' ? actionFormula(item) : '';
                       }()),
@@ -444,12 +458,23 @@ class PowersWidget extends StatelessWidget {
     final groupKey = '${spec['group'] ?? 'group'}';
     final nameKey = '${spec['name'] ?? 'name'}';
     final levelKey = '${spec['level'] ?? 'level'}';
+    final groupDefault = '${spec['groupDefault'] ?? 'Powers'}';
+    final nestedKey = spec['nested'] as String?;
+    final actionsKey = '${spec['actions'] ?? 'actions'}';
     final groups = <String, List<MapEntry<String, dynamic>>>{};
     for (final e in childrenOf(ctx.node(path)).entries) {
-      if (e.value is! Map) continue;
+      if (e.value is! Map || !matchesFilter(e.value, spec['filter'])) continue;
       final g = textAt(e.value, groupKey);
-      groups.putIfAbsent(g.isEmpty ? 'Powers' : g, () => []).add(e);
+      groups.putIfAbsent(g.isEmpty ? groupDefault : g, () => []).add(e);
     }
+    // `nested`: sub-entries (a Daggerheart weapon's or card's features) with
+    // actions of their own, listed right under their parent.
+    List<(String, Object?)> withNested(String rel, Object? power) => [
+          (rel, power),
+          if (nestedKey != null)
+            for (final n in childrenOf(getNode(power, nestedKey)).entries)
+              if (n.value is Map && childrenOf(getNode(n.value, actionsKey)).isNotEmpty) ('$rel.$nestedKey.${n.key}', n.value),
+        ];
     if (groups.isEmpty) return const SizedBox.shrink();
     final names = groups.keys.toList()..sort();
     final usesSpec = spec['uses'] is Map ? PowerUsesSpec(Map<String, dynamic>.from(spec['uses'] as Map)) : null;
@@ -472,8 +497,10 @@ class PowersWidget extends StatelessWidget {
                   final l = (numAt(a.value, levelKey) ?? 0).compareTo(numAt(b.value, levelKey) ?? 0);
                   return l != 0 ? l : textAt(a.value, nameKey).compareTo(textAt(b.value, nameKey));
                 })))
-                _PowerRow(
-                    ctx: ctx, spec: spec, rel: '$path.${p.key}', power: p.value, uses: uses[p.key], usesSpec: usesSpec),
+                for (final (rel, power) in withNested('$path.${p.key}', p.value))
+                  _PowerRow(
+                      ctx: ctx, spec: spec, rel: rel, power: power,
+                      uses: rel == '$path.${p.key}' ? uses[p.key] : null, usesSpec: usesSpec),
             ]),
           ),
         ],
@@ -654,7 +681,7 @@ class _AbilityCard extends StatelessWidget {
             child: Column(children: [
               Text(label, style: Theme.of(context).textTheme.labelMedium),
               Text(signed(bonus), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-              Text(plain(score), style: Theme.of(context).textTheme.bodySmall),
+              if (spec['score'] != null) Text(plain(score), style: Theme.of(context).textTheme.bodySmall),
             ]),
           ),
         ),
@@ -663,7 +690,7 @@ class _AbilityCard extends StatelessWidget {
             link: ctx.link,
             actor: ctx.actor,
             action: ctx.action(saveAction, key: abilityKey),
-            label: '$name save',
+            label: '$name ${'${spec['saveLabel'] ?? 'save'}'.toLowerCase()}',
             drag: false,
             child: Container(
               width: double.infinity,
@@ -672,7 +699,7 @@ class _AbilityCard extends StatelessWidget {
                 color: saveProf > 0 ? scheme.primaryContainer : scheme.surfaceContainerHighest,
                 borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
               ),
-              child: Text('Save ${signed(save)}', textAlign: TextAlign.center),
+              child: Text('${spec['saveLabel'] ?? 'Save'} ${signed(save)}', textAlign: TextAlign.center),
             ),
           ),
       ]),
@@ -691,35 +718,61 @@ class StatsWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = [
       for (final i in (spec['items'] as List? ?? const []))
-        if (i is Map<String, dynamic> && ctx.node('${i['path']}') != null) i
+        // `always`: shown even without a stored value (a roll that needs none).
+        if (i is Map<String, dynamic> && (ctx.node('${i['path']}') != null || i['always'] == true)) i
     ];
     if (items.isEmpty) return const SizedBox.shrink();
     return Section(
       title: spec['title'] as String?,
       child: Wrap(spacing: 8, runSpacing: 8, children: [
         for (final i in items)
-          InkWell(
-            onTap: i['editable'] == true
-                ? () => i['text'] == true
-                    ? ctx.editTextAt(context, '${i['path']}', '${i['label']}')
-                    : ctx.editNumberAt(context, '${i['path']}', '${i['label']}')
-                : null,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text('${i['label']}', style: Theme.of(context).textTheme.labelSmall),
-                Text(i['text'] == true ? ctx.text('${i['path']}') : _fmt(ctx.number('${i['path']}'), i['format']),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-              ]),
+          if (i['action'] is Map<String, dynamic>)
+            // "action": tap to roll (SWADE attributes).
+            ActionTarget(
+                link: ctx.link,
+                actor: ctx.actor,
+                action: ctx.action(i['action'] as Map<String, dynamic>),
+                label: '${i['label']}',
+                drag: false,
+                child: _box(context, i))
+          else
+            InkWell(
+              onTap: i['editable'] == true
+                  ? () => i['text'] == true
+                      ? ctx.editTextAt(context, '${i['path']}', '${i['label']}')
+                      : i['negative'] == true
+                          ? _editNegative(context, i)
+                          : ctx.editNumberAt(context, '${i['path']}', '${i['label']}')
+                  : null,
+              child: _box(context, i),
             ),
-          ),
       ]),
     );
   }
+
+  /// `negative`: FGU stores the count as a negative number (Savage Worlds
+  /// wounds and fatigue are -1, -2...); shown and edited as a plain count.
+  Future<void> _editNegative(BuildContext context, Map<String, dynamic> i) async {
+    final rel = '${i['path']}';
+    final v = await editNumber(context, '${i['label']}', (ctx.number(rel) ?? 0).abs());
+    if (v != null) ctx.set(rel, -v.abs(), vtype: 'number', label: '${i['label']}');
+  }
+
+  Widget _box(BuildContext context, Map<String, dynamic> i) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text('${i['label']}', style: Theme.of(context).textTheme.labelSmall),
+          Text(
+              i['text'] == true
+                  ? ctx.text('${i['path']}')
+                  : _fmt(i['negative'] == true ? ctx.number('${i['path']}')?.abs() : ctx.number('${i['path']}'), i['format']),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        ]),
+      );
 }
 
 // ---------------------------------------------------------------- hit points

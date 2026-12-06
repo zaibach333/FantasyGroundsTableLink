@@ -4,6 +4,9 @@ Mirrors what FGU shows player clients: hidden non-friendly tokens are left
 out, unidentified NPCs use their non-ID name, and only friends show hit
 points (others show a health status word). GM-only effects are dropped.
 Field names follow CoreRPG/5E; other rulesets fall back gracefully.
+Savage Worlds keeps combatants in groups (combattracker.combatantgroups.*.
+combatants.*), orders the groups by their initiative card and has wounds and
+fatigue instead of hit points.
 """
 
 from __future__ import annotations
@@ -19,7 +22,11 @@ def _v(entry: dict, key: str, default: Any = None) -> Any:
 
 
 def _num(entry: dict, key: str) -> float | None:
-    v = _v(entry, key)
+    """A number at `key`; dotted keys ("hp.total") reach into nested nodes."""
+    *parents, leaf = key.split(".")
+    for part in parents:
+        entry = entry.get(part) if isinstance(entry.get(part), dict) else {}
+    v = _v(entry, leaf)
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
@@ -40,6 +47,69 @@ def health_status(total: float | None, wounds: float | None) -> str:
     return "Light"
 
 
+def ct_entries(store: Store) -> list[tuple[str, dict, dict | None]]:
+    """Every combat tracker entry: (path, entry, its group or None)."""
+    out: list[tuple[str, dict, dict | None]] = []
+    for key, entry in store.children("combattracker.list").items():
+        if isinstance(entry, dict):
+            out.append((f"combattracker.list.{key}", entry, None))
+    for gkey, group in store.children("combattracker.combatantgroups").items():
+        if not isinstance(group, dict):
+            continue
+        for key, entry in store.children(f"combattracker.combatantgroups.{gkey}.combatants").items():
+            if isinstance(entry, dict):
+                out.append((f"combattracker.combatantgroups.{gkey}.combatants.{key}", entry, group))
+    return out
+
+
+def is_ct_entry_path(path: str) -> bool:
+    parts = path.split(".")
+    return (len(parts) == 3 and parts[:2] == ["combattracker", "list"]) or (
+        len(parts) == 5 and parts[:2] == ["combattracker", "combatantgroups"] and parts[3] == "combatants")
+
+
+# Savage Worlds action cards: value, then suit (spades high); jokers beat all.
+_CARD_VALUES = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+                "ten": 10, "jack": 11, "queen": 12, "king": 13, "ace": 14}
+_CARD_NAMES = {11: "J", 12: "Q", 13: "K", 14: "A"}
+_SUITS = {"spades": (4, "♠"), "hearts": (3, "♥"), "diamonds": (2, "♦"), "clubs": (1, "♣")}
+
+
+def action_card(group: dict | None) -> tuple[float | None, str]:
+    """A group's initiative card as (sort score, label), e.g. (134, "K♠")."""
+    card = group.get("initiative") if isinstance(group, dict) else None
+    if not isinstance(card, dict):
+        return None, ""
+    value = str(_v(card, "value", "") or "").lower()
+    if value == "joker":
+        return 1000, "Joker"
+    n = _CARD_VALUES.get(value)
+    if n is None:
+        return None, ""
+    rank, symbol = _SUITS.get(str(_v(card, "suit", "") or "").lower(), (0, ""))
+    return n * 10 + rank, f"{_CARD_NAMES.get(n, str(n))}{symbol}"
+
+
+def sw_status(entry: dict, friend: bool) -> str:
+    """Savage Worlds condition: friends see counts, others only how it looks."""
+    main = entry.get("main") if isinstance(entry.get("main"), dict) else {}
+    wounds = abs(_num(main, "wounds") or 0)
+    fatigue = abs(_num(main, "fatigue") or 0)
+    words = []
+    if _v(entry, "inc", 0) == 1 or _v(entry, "incapacitated", 0) == 1:   # SWADE stores it as "inc"
+        words.append("Incapacitated")
+    if _v(entry, "shaken", 0) == 1:
+        words.append("Shaken")
+    if friend:
+        if wounds:
+            words.append(f"{wounds:g} wound{'s' if wounds != 1 else ''}")
+        if fatigue:
+            words.append(f"{fatigue:g} fatigue")
+    elif wounds:
+        words.append("Wounded")
+    return " · ".join(words)
+
+
 def link_record(entry: dict) -> str:
     link = _v(entry, "link")
     if isinstance(link, list) and len(link) == 2:
@@ -47,7 +117,7 @@ def link_record(entry: dict) -> str:
     return ""
 
 
-def entry_view(path: str, entry: dict) -> dict | None:
+def entry_view(path: str, entry: dict, group: dict | None = None) -> dict | None:
     friendfoe = str(_v(entry, "friendfoe", "") or "")
     record = link_record(entry)
     # Polymorphism extension: a character's shapeshifted form has its own CT
@@ -62,8 +132,21 @@ def entry_view(path: str, entry: dict) -> dict | None:
     name = str(_v(entry, "name", "") or "")
     if not friend and _v(entry, "isidentified", 1) == 0:
         name = str(_v(entry, "nonid_name", "") or "") or "Unidentified"
+    # Pathfinder 2E keeps the total in "hp" and the AC in "ac_final";
+    # Daggerheart nests them (hp.total, hp.wounds).
     total = _num(entry, "hptotal")
+    if total is None:
+        total = _num(entry, "hp")
+    if total is None:
+        total = _num(entry, "hp.total")
     wounds = _num(entry, "wounds")
+    if wounds is None:
+        wounds = _num(entry, "hp.wounds")
+    savage = group is not None
+    status = str(_v(entry, "status", "") or "")
+    if not status:
+        status = sw_status(entry, friend) if savage else health_status(total, wounds)
+    init, init_text = action_card(group) if savage else (_num(entry, "initresult"), "")
     view: dict[str, Any] = {
         "path": path,
         "name": name,
@@ -71,14 +154,18 @@ def entry_view(path: str, entry: dict) -> dict | None:
         "pc": is_pc,
         "faction": friendfoe or ("friend" if is_pc else ""),
         "active": _v(entry, "active", 0) == 1,
-        "init": _num(entry, "initresult"),
-        "status": str(_v(entry, "status", "") or "") or health_status(total, wounds),
+        "init": init,
+        "status": status,
         "token": str(_v(entry, "token", "") or ""),
         "form": bool(originator),
     }
-    if friend:
-        view["hp"] = {"total": total, "wounds": wounds, "temp": _num(entry, "hptemp")}
-        view["ac"] = _num(entry, "ac")
+    if init_text:
+        view["initText"] = init_text
+    # Without hit points (Traveller's CT keeps only a condition) the status shows instead.
+    if friend and not savage:
+        if total is not None:
+            view["hp"] = {"total": total, "wounds": wounds, "temp": _num(entry, "hptemp")}
+        view["ac"] = _num(entry, "ac_final") if _num(entry, "ac_final") is not None else _num(entry, "ac")
     effects = []
     for eff in (entry.get("effects") or {}).values():
         if not isinstance(eff, dict):
@@ -96,10 +183,8 @@ def entry_view(path: str, entry: dict) -> dict | None:
 
 def ct_view(store: Store) -> dict:
     entries = []
-    for key, entry in store.children("combattracker.list").items():
-        if not isinstance(entry, dict):
-            continue
-        view = entry_view(f"combattracker.list.{key}", entry)
+    for path, entry, group in ct_entries(store):
+        view = entry_view(path, entry, group)
         if view:
             entries.append(view)
     visible = {e["path"] for e in entries}

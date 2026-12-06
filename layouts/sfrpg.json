@@ -1,7 +1,7 @@
 {
   "id": "sfrpg",
   "name": "Starfinder",
-  "version": 1,
+  "version": 2,
   "rulesets": [
     "SFRPG"
   ],
@@ -626,6 +626,18 @@
           "path": "temporary"
         }
       ]
+    }
+  ],
+  "health": [
+    {
+      "label": "SP",
+      "current": "sp.current",
+      "max": "sp.total"
+    },
+    {
+      "label": "HP",
+      "taken": "hp.wounds",
+      "max": "hp.total"
     }
   ]
 }

@@ -430,7 +430,7 @@ class _RollResultOverlayState extends State<RollResultOverlay>
           ),
           const SizedBox(height: 4),
           Text(
-            'HP ${n(h.current)} / ${n(h.total)}${h.temp > 0 ? '  (+${n(h.temp)} temp)' : ''}',
+            h.summary ?? 'HP ${n(h.current)} / ${n(h.total)}${h.temp > 0 ? '  (+${n(h.temp)} temp)' : ''}',
             style: theme.textTheme.titleMedium?.copyWith(
               color: ink.withValues(alpha: 0.75),
               shadows: const [Shadow(blurRadius: 6, color: Colors.black38)],

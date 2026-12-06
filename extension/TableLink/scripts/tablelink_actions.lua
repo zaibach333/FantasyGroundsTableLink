@@ -33,6 +33,11 @@ local fOriginalActionDirect = nil;
 local fOriginalRoll = nil;
 local fOriginalCreateMessage = nil;
 local fOriginalGetFullTargets = nil;
+local fOriginalResolveAction = nil;
+local fOriginalDeliverChat = nil;
+local fOriginalSWThrow = nil;
+local fOriginalSWRollMessage = nil;
+local _tResolving = nil;         -- { rSource, rRoll } while a device roll's result is handled
 
 -- Is fn available on a ruleset script? Undefined globals are just nil in Lua.
 local function has(tScript, sFn)
@@ -68,6 +73,31 @@ function start()
 	if TargetingManager and TargetingManager.getFullTargets and not fOriginalGetFullTargets then
 		fOriginalGetFullTargets = TargetingManager.getFullTargets;
 		TargetingManager.getFullTargets = TableLinkActions.getFullTargetsOverride;
+	end
+	-- Rulesets with their own chat cards (SWADE) never call createActionMessage:
+	-- their result handlers build the message and deliver it. So while a device
+	-- roll's result is being handled, its chat messages are tagged on delivery.
+	if ActionsManager and ActionsManager.resolveAction and not fOriginalResolveAction then
+		fOriginalResolveAction = ActionsManager.resolveAction;
+		ActionsManager.resolveAction = TableLinkActions.resolveActionOverride;
+	end
+	if Comm and Comm.deliverChatMessage and not fOriginalDeliverChat then
+		fOriginalDeliverChat = Comm.deliverChatMessage;
+		pcall(function() Comm.deliverChatMessage = TableLinkActions.deliverChatMessageOverride; end);
+		if Comm.deliverChatMessage ~= TableLinkActions.deliverChatMessageOverride then
+			fOriginalDeliverChat = nil; -- this FGU won't let scripts replace it
+		end
+	end
+	-- Savage Worlds rolls with its own RollsManager instead of ActionsManager.
+	-- The roll's custom data rides along through the throw, every ace and the
+	-- chat card, so device rolls are marked there.
+	if RollsManager and RollsManager.throwDice and not fOriginalSWThrow then
+		fOriginalSWThrow = RollsManager.throwDice;
+		RollsManager.throwDice = TableLinkActions.swThrowOverride;
+	end
+	if RollsManager and RollsManager.createRollMessage and not fOriginalSWRollMessage then
+		fOriginalSWRollMessage = RollsManager.createRollMessage;
+		RollsManager.createRollMessage = TableLinkActions.swRollMessageOverride;
 	end
 	TableLinkActions.registerStandardKinds();
 end
@@ -175,6 +205,7 @@ function rollOverride(rSource, vTargets, rRoll, bMultiTarget)
 		-- on rRoll.sDesc: rulesets read data back from the description (5E
 		-- effects are encoded there, and a tag would corrupt "DMG: 2d6").
 		rRoll.sTableLink = tDev.sDevice;
+		rRoll.sTableLinkActor = tDev.sActor;
 		if tDev.bManual and TableLinkActions.canEnterManually(rRoll) then
 			if DiceManager and DiceManager.onPreEncodeRoll then
 				DiceManager.onPreEncodeRoll(rRoll);
@@ -210,21 +241,285 @@ end
 -- (option "Show GM rolls" off); explicitly secret rolls stay secret.
 function createActionMessageOverride(rSource, rRoll, ...)
 	local rMessage = fOriginalCreateMessage(rSource, rRoll, ...);
-	if rMessage and rRoll and (rRoll.sTableLink or "") ~= "" then
-		local sTag = string.format("[via %s]", rRoll.sTableLink);
-		if not tostring(rMessage.text or ""):find(sTag, 1, true) then
-			rMessage.text = tostring(rMessage.text or "") .. " " .. sTag;
-		end
-		if not TableLinkActions.isTrue(rRoll.bSecret) then
-			rMessage.secret = false;
-		end
-	end
+	TableLinkActions.tagDeviceMessage(rMessage, rSource, rRoll);
 	-- FGU strips the dice from the copy of a chat message that receive
-	-- callbacks get (only "hasdice" is left), so keep them here for the chat mirror.
+	-- callbacks get (only "hasdice" is left), so keep them for the chat mirror.
+	-- Always here: FGU may let us replace Comm.deliverChatMessage without the
+	-- rulesets' calls ever reaching our version.
 	if rMessage and TableLinkExport and TableLinkExport.rememberMessageDice then
 		pcall(TableLinkExport.rememberMessageDice, rMessage);
 	end
 	return rMessage;
+end
+
+-- Marks a chat message as a device roll: "[via device]" on the text, visible to
+-- everyone unless the roll is secret, and sent by the character. Rulesets that
+-- show who rolled for a PC (SWADE: "[GM] Ruven") lose the "[GM]": the player
+-- rolled it, the device tag says where.
+function tagDeviceMessage(rMessage, rSource, rRoll)
+	if type(rMessage) ~= "table" or type(rRoll) ~= "table" or (rRoll.sTableLink or "") == "" then
+		return;
+	end
+	local sTag = string.format("[via %s]", rRoll.sTableLink);
+	if not tostring(rMessage.text or ""):find(sTag, 1, true) then
+		rMessage.text = tostring(rMessage.text or "") .. " " .. sTag;
+	end
+	if not TableLinkActions.isTrue(rRoll.bSecret) then
+		rMessage.secret = false;
+	end
+	local sSender = tostring(rMessage.sender or ""):gsub("^%s*%[GM%]%s*", "");
+	if sSender == "" then
+		sSender = TableLinkActions.getActorName(rSource, rRoll);
+	end
+	if sSender ~= "" then
+		rMessage.sender = sSender;
+	end
+end
+
+function getActorName(rSource, rRoll)
+	if not rSource and (rRoll.sTableLinkActor or "") ~= "" then
+		rSource = ActorManager.resolveActor(rRoll.sTableLinkActor);
+	end
+	if not rSource then
+		return "";
+	end
+	if has(ActorManager, "getDisplayName") then
+		local bOK, s = pcall(ActorManager.getDisplayName, rSource);
+		if bOK and type(s) == "string" and s ~= "" then
+			return s;
+		end
+	end
+	return tostring(rSource.sName or "");
+end
+
+-- The dice of a roll landed and the ruleset handles the result. A device roll
+-- is remembered meanwhile so the messages its handler delivers get tagged.
+function resolveActionOverride(rSource, rTarget, rRoll, ...)
+	if type(rRoll) ~= "table" or (rRoll.sTableLink or "") == "" then
+		return fOriginalResolveAction(rSource, rTarget, rRoll, ...);
+	end
+	local tPrev = _tResolving;
+	_tResolving = { rSource = rSource, rRoll = rRoll };
+	local bOK, vResult = pcall(fOriginalResolveAction, rSource, rTarget, rRoll, ...);
+	_tResolving = tPrev;
+	if not bOK then
+		error(vResult, 0);
+	end
+	return vResult;
+end
+
+-- Only the roll's own card (it carries the dice) is tagged; follow-ups the
+-- handler posts meanwhile ("[Bear] Toughness: 10 -> Unharmed!") are left alone.
+-- Every message's dice are remembered for the chat mirror (FGU strips them
+-- from the copy receive callbacks get), including rulesets with their own
+-- chat cards (Savage Worlds), which never go through createActionMessage.
+function deliverChatMessageOverride(rMessage, ...)
+	if _tResolving and type(rMessage) == "table" and type(rMessage.dice) == "table" then
+		TableLinkActions.tagDeviceMessage(rMessage, _tResolving.rSource, _tResolving.rRoll);
+	end
+	-- Rulesets that add to a card after building it (Savage Worlds: "Agility
+	-- [via Tablet] (1)") would bury the device tag; it goes back at the end,
+	-- where the companion looks for it.
+	if type(rMessage) == "table" and type(rMessage.text) == "string" then
+		local sBefore, sTag, sAfter = rMessage.text:match("^(.-)%s*(%[via [^%]]*%])(.-)$");
+		if sTag and sAfter:match("%S") then
+			rMessage.text = sBefore .. sAfter .. " " .. sTag;
+		end
+	end
+	if type(rMessage) == "table" and type(rMessage.dice) == "table" and TableLinkExport and TableLinkExport.rememberMessageDice then
+		pcall(TableLinkExport.rememberMessageDice, rMessage);
+	end
+	return fOriginalDeliverChat(rMessage, ...);
+end
+
+-- Savage Worlds: a device roll is sent by the character ("Test", not
+-- "[GM] Test") and its custom data remembers the device.
+function swThrowOverride(sType, aDices, nMod, sDesc, rCustomData, rSource, vTargets, ...)
+	if _tCtx then
+		rCustomData = rCustomData or {};
+		rCustomData.tablelink = _tCtx.sDevice;
+		local sSender = tostring(rCustomData.sender or ""):gsub("^%[[^%]]*%]%s*", "");
+		if sSender == "" then
+			sSender = TableLinkActions.getActorName(nil, { sTableLinkActor = _tCtx.sActor });
+		end
+		if sSender ~= "" then
+			rCustomData.sender = sSender;
+		end
+	end
+	return fOriginalSWThrow(sType, aDices, nMod, sDesc, rCustomData, rSource, vTargets, ...);
+end
+
+-- Savage Worlds builds each chat card of a roll here: tag device rolls.
+function swRollMessageOverride(rRoll, ...)
+	local rMessage = fOriginalSWRollMessage(rRoll, ...);
+	local rCustom = type(rRoll) == "table" and rRoll.rCustom;
+	if type(rCustom) == "table" and (rCustom.tablelink or "") ~= "" then
+		TableLinkActions.tagDeviceMessage(rMessage, nil, { sTableLink = tostring(rCustom.tablelink) });
+	end
+	-- FGU strips the dice from the copy chat callbacks get; the card is edited
+	-- further before it's sent, so remember the card itself.
+	if TableLinkExport and TableLinkExport.rememberMessageCard then
+		pcall(TableLinkExport.rememberMessageCard, rMessage);
+	end
+	return rMessage;
+end
+
+-- Savage Worlds (SWADE) rolls traits, attacks and damage with TraitManager,
+-- which takes its own actor shortcut { class = "pc"/"ct"/"npc", recordname }.
+function isSwade()
+	return has(TraitManager, "rollAttack") and has(TraitManager, "rollTrait") and has(CharacterManager, "getActorShortcut");
+end
+
+function swadeActor(rActor)
+	local nodeActor = ActorManager.getCreatureNode(rActor);
+	local sPath = nodeActor and DB.getPath(nodeActor) or "";
+	local sType = "npc";
+	if sPath:match("^charsheet%.") then
+		sType = "pc";
+	elseif sPath:match("^combattracker%.") then
+		sType = "ct";
+	end
+	return CharacterManager.getActorShortcut(sType, nodeActor), sType, nodeActor;
+end
+
+-- Old School Essentials rolls checks, skills and initiative with its own
+-- RollManager: dice, a bonus, and the number to roll under as text.
+function isOSE()
+	return has(RollManager, "performRoll") and ActorManagerOSE ~= nil;
+end
+
+local function oseLabel(sKey, sFallback)
+	if Interface and Interface.getString then
+		local s = Interface.getString(sKey);
+		if (s or "") ~= "" then
+			return s;
+		end
+	end
+	return sFallback;
+end
+
+function performOSECheck(rActor, sStat)
+	local nodeActor = ActorManager.getCreatureNode(rActor);
+	local nScore = DB.getValue(nodeActor, "abilities." .. sStat .. ".score", 0);
+	local sName = oseLabel(sStat, sStat:sub(1, 1):upper() .. sStat:sub(2));
+	RollManager.performRoll(nil, rActor, "check", { "d20" }, 0, sName, tostring(nScore));
+end
+
+-- A skill (skilllist.*): its chance with its die (d100 unless the d6 option
+-- covers it: "on_all", or "on_thief" for thieves), as the sheet does.
+function performOSESkill(rActor, nodeSkill)
+	local nodeChar = ActorManager.getCreatureNode(rActor);
+	local sDice = DB.getValue(nodeSkill, "dice", "d100");
+	if sDice == "" then
+		sDice = "d100";
+	end
+	local bD6 = OptionsManager and OptionsManager.isOption and OptionsManager.isOption("OPT_D6", "on_all");
+	if not bD6 and OptionsManager and OptionsManager.isOption and OptionsManager.isOption("OPT_D6", "on_thief") then
+		for _, vClass in ipairs(DB.getChildList(nodeChar, "classes")) do
+			if DB.getValue(vClass, "name", ""):lower() == "thief" then
+				bD6 = true;
+			end
+		end
+	end
+	local sName = DB.getValue(nodeSkill, "name", "");
+	RollManager.performRoll(nil, rActor, "skill", { bD6 and "d6" or sDice }, DB.getValue(nodeSkill, "bonus", 0),
+		sName:sub(1, 1):upper() .. sName:sub(2), tostring(DB.getValue(nodeSkill, "chance", 0)));
+end
+
+-- Cypher System: stat, defense, skill and initiative rolls take an action
+-- table and go through payCostAndRoll (Effort and costs), like its sheet.
+function isCypher()
+	return has(ActionStat, "payCostAndRoll") and has(CharStatManager, "getDefense");
+end
+
+local function capitalized(s)
+	return s:sub(1, 1):upper() .. s:sub(2);
+end
+
+function performCypherSkill(rActor, nodeSkill)
+	local sStat = DB.getValue(nodeSkill, "stat", "");
+	if has(RollManager, "resolveStat") then
+		sStat = RollManager.resolveStat(sStat);   -- blank is Might
+	end
+	ActionSkill.payCostAndRoll(nil, rActor, {
+		label = DB.getValue(nodeSkill, "name", ""), sSkill = DB.getValue(nodeSkill, "name", ""), sStat = sStat,
+		nTraining = DB.getValue(nodeSkill, "training", 1), nAssets = DB.getValue(nodeSkill, "asset", 0),
+		nModifier = DB.getValue(nodeSkill, "misc", 0),
+	});
+end
+
+local function cypherStat(s, sDefault)
+	if has(RollManager, "resolveStat") then
+		return RollManager.resolveStat(s, sDefault);
+	end
+	return (s ~= "" and s) or sDefault or "might";
+end
+
+-- A Cypher weapon (attacklist.*), as its sheet row builds the attack; uses ammo
+-- when the weapon does, and won't fire without it.
+function performCypherAttack(rActor, node)
+	local rAction = {
+		sType = "attack", label = DB.getValue(node, "name", ""), sAttackRange = DB.getValue(node, "atkrange", ""),
+		sStat = cypherStat(DB.getValue(node, "stat", "")),
+		sDefenseStat = cypherStat(DB.getValue(node, "defensestat", ""), "speed"),
+		nTraining = DB.getValue(node, "training", 1), nAssets = DB.getValue(node, "asset", 0),
+		nModifier = DB.getValue(node, "modifier", 0), nLevel = DB.getValue(node, "level", 0),
+		nCost = DB.getValue(node, "cost", 0), sCostStat = DB.getValue(node, "coststat", ""),
+	};
+	if rAction.nCost > 0 and rAction.sCostStat == "" then
+		rAction.sCostStat = rAction.sStat;
+	end
+	if DB.getValue(node, "type", "") == "" then
+		rAction.sWeaponType = DB.getValue(node, "weapontype", "");
+	end
+	local bAmmo = DB.getValue(node, "useammo", "no") == "yes";
+	local nCur, nMax, nPer = DB.getValue(node, "ammo", 0), DB.getValue(node, "maxammo", 0), DB.getValue(node, "ammoperattack", 1);
+	if bAmmo and nCur + nPer > nMax then
+		return false, "out of ammo";
+	end
+	if ActionAttack.payCostAndRoll(nil, rActor, rAction) and bAmmo then
+		DB.setValue(node, "ammo", "number", math.max(math.min(nCur + nPer, nMax), 0));
+	end
+end
+
+function performCypherDamage(rActor, node)
+	local rAction = {
+		sType = "damage", label = DB.getValue(node, "name", ""), nDamage = DB.getValue(node, "damage", 0),
+		sStat = cypherStat(DB.getValue(node, "stat", "")), sDamageStat = cypherStat(DB.getValue(node, "damagestat", "")),
+		sDamageType = DB.getValue(node, "damagetype", ""), nCost = 0,
+		bPiercing = DB.getValue(node, "pierce", "") == "yes",
+	};
+	if rAction.bPiercing then
+		rAction.nPierceAmount = DB.getValue(node, "pierceamount", 0);
+	end
+	ActionDamage.payCostAndRoll(nil, rActor, rAction);
+end
+
+function isDaggerheart()
+	return has(ActorManagerDH, "getBaseDice") and has(PowerManagerDH, "collectStat") and has(ActionPower, "performAction");
+end
+
+-- A Daggerheart trait roll as the sheet's trait buttons make it: the Hope and
+-- Fear dice (duality) + the trait; a reaction roll is a save against the trait.
+function performDaggerheartTrait(rActor, sTrait, bReaction)
+	if bReaction and has(ActionPower, "getSaveVsRoll") then
+		local rAction = { label = sTrait, save = sTrait, sTarget = "self" };
+		ActionsManager.performAction(nil, rActor, ActionPower.getSaveVsRoll(rActor, rAction));
+		return;
+	end
+	local sLabel = sTrait;
+	if Interface and Interface.getString then
+		local s = Interface.getString("trait_title_" .. sTrait);
+		if (s or "") ~= "" then
+			sLabel = s;
+		end
+	end
+	local rAction = { type = "attack", label = sLabel, bDuality = true, clauses = {} };
+	table.insert(rAction.clauses, {
+		dice = ActorManagerDH.getBaseDice(rActor), stat = "", statmult = 1,
+		modifier = PowerManagerDH.collectStat(rActor, sTrait), statmod = sTrait,
+	});
+	ActionPower.performAction(nil, rActor, rAction);
 end
 
 function isTrue(v)
@@ -460,9 +755,15 @@ function cmdActionTexts(tCmd)
 			end
 		end
 	end
-	-- Weapons (5E)
+	-- Weapons (5E; stored attack totals for PF2 / 3.5E / SFRPG: "#attack1"...)
 	for _, nodeWeapon in ipairs(DB.getChildList(nodeActor, "weaponlist")) do
 		local sPath = DB.getPath(nodeWeapon);
+		for nOrder = 1, TableLinkActions.getAttackCount(nodeWeapon) do
+			local nStored = TableLinkActions.getStoredAttack(nodeWeapon, nOrder);
+			if nStored then
+				tTexts[sPath .. "#attack" .. nOrder] = string.format("%+d", nStored);
+			end
+		end
 		if has(CharWeaponManager, "getAttackBonus") then
 			put(sPath .. "#attack", function()
 				return string.format("%+d", (CharWeaponManager.getAttackBonus(rActor, nodeWeapon)));
@@ -621,11 +922,31 @@ function performTravellerAttack(rActor, node)
 	ActionsManager.performAction(nil, rActor, rRoll);
 end
 
--- Attack bonus for the 3.5E family: stored on the weapon (SFRPG "attack0"),
--- otherwise the same sum the 3.5E/PFRPG sheet shows for the first attack.
-function getD20AttackBonus(rActor, nodeWeapon, rAttack)
-	local nStored = DB.getValue(nodeWeapon, "attack0");
-	if type(nStored) == "number" then
+-- The total the sheet shows for a weapon's nth attack, when it stores one:
+-- Pathfinder 2E "attack1..3" (multiple attack penalty included), 3.5E/PFRPG
+-- "attackview1..4" (iterative attacks), SFRPG "attack0".
+function getStoredAttack(nodeWeapon, nOrder)
+	for _, sField in ipairs({ "attack" .. nOrder, "attackview" .. nOrder }) do
+		local n = DB.getValue(nodeWeapon, sField);
+		if type(n) == "number" then
+			return n;
+		end
+	end
+	local n = DB.getValue(nodeWeapon, "attack0");
+	return type(n) == "number" and n or nil;
+end
+
+-- How many attacks the sheet offers for a weapon (PF2: 3, 3.5E: by BAB).
+function getAttackCount(nodeWeapon)
+	local n = DB.getValue(nodeWeapon, "attacks", 1);
+	return math.max(1, math.min(4, type(n) == "number" and n or 1));
+end
+
+-- Attack bonus for the 3.5E family: what the sheet shows (stored on the
+-- weapon), otherwise the same sum the 3.5E/PFRPG sheet makes for attack 1.
+function getD20AttackBonus(rActor, nodeWeapon, rAttack, nOrder)
+	local nStored = TableLinkActions.getStoredAttack(nodeWeapon, nOrder or 1);
+	if nStored then
 		return nStored;
 	end
 	local nodeChar = ActorManager.getCreatureNode(rActor);
@@ -655,6 +976,17 @@ function registerStandardKinds()
 	TableLinkActions.registerKind("attack", function(rActor, tCmd)
 		checkOwnNode(rActor, tCmd.node or "");
 		local nodeWeapon = findNode(tCmd);
+		if TableLinkActions.isSwade() then
+			TraitManager.rollAttack((TableLinkActions.swadeActor(rActor)), nodeWeapon); -- weapons and powers
+			return;
+		end
+		if TableLinkActions.isCypher() then
+			return TableLinkActions.performCypherAttack(rActor, nodeWeapon);
+		end
+		if has(WeaponManagerADND, "onAttackAction") then   -- AD&D 2E (THAC0, ammo)
+			WeaponManagerADND.onAttackAction(nil, rActor, nodeWeapon);
+			return;
+		end
 		if has(CharWeaponManager, "buildAttackAction") then
 			local rAction = CharWeaponManager.buildAttackAction(rActor, nodeWeapon);
 			if rAction.range == "R" and CharWeaponManager.decrementAmmo then
@@ -667,12 +999,36 @@ function registerStandardKinds()
 			TableLinkActions.performTravellerAttack(rActor, nodeWeapon);
 			return;
 		end
-		local _, rAttack = CharManager.getWeaponAttackRollStructures(nodeWeapon);
-		rAttack.order = 1;
-		rAttack.modifier = TableLinkActions.getD20AttackBonus(rActor, nodeWeapon, rAttack);
+		-- "order": "full" is the 3.5E/PFRPG full attack: every iterative attack at once.
+		if tCmd.order == "full" and has(ActionAttack, "getRoll") and has(ActionsManager, "performMultiAction") then
+			local rRolls = {};
+			for nOrder = 1, TableLinkActions.getAttackCount(nodeWeapon) do
+				local _, rAttack = CharManager.getWeaponAttackRollStructures(nodeWeapon, nOrder);
+				rAttack.order = nOrder;
+				rAttack.modifier = TableLinkActions.getD20AttackBonus(rActor, nodeWeapon, rAttack, nOrder);
+				table.insert(rRolls, ActionAttack.getRoll(rActor, rAttack));
+			end
+			if #rRolls > 1 and not (OptionsManager and OptionsManager.isOption and OptionsManager.isOption("RMMT", "off")) then
+				for _, r in ipairs(rRolls) do
+					r.sDesc = (r.sDesc or "") .. " [FULL]";
+				end
+			end
+			ActionsManager.performMultiAction(nil, rActor, "attack", rRolls);
+			return;
+		end
+		-- "order": which of the weapon's attacks (PF2 multiple attack penalty,
+		-- 3.5E iterative attacks), as the sheet's attack 1/2/3 boxes.
+		local nOrder = math.max(1, math.min(TableLinkActions.getAttackCount(nodeWeapon), math.floor(tonumber(tCmd.order) or 1)));
+		local _, rAttack = CharManager.getWeaponAttackRollStructures(nodeWeapon, nOrder);
+		rAttack.order = nOrder;
+		rAttack.modifier = TableLinkActions.getD20AttackBonus(rActor, nodeWeapon, rAttack, nOrder);
+		-- PF2's sheet spends ammunition on each attack.
+		if type(DB.getValue(nodeWeapon, "attack1")) == "number" and has(CharManager, "decrementAmmo") then
+			pcall(CharManager.decrementAmmo, ActorManager.getCreatureNode(rActor), nodeWeapon);
+		end
 		ActionAttack.performRoll(nil, rActor, rAttack);
 	end, function()
-		return TableLinkActions.isTravellerWeapon()
+		return TableLinkActions.isTravellerWeapon() or TableLinkActions.isSwade() or has(WeaponManagerADND, "onAttackAction") or TableLinkActions.isCypher()
 			or (has(ActionAttack, "performRoll") and (has(CharWeaponManager, "buildAttackAction") or has(CharManager, "getWeaponAttackRollStructures")));
 	end);
 
@@ -680,6 +1036,28 @@ function registerStandardKinds()
 	TableLinkActions.registerKind("damage", function(rActor, tCmd)
 		checkOwnNode(rActor, tCmd.node or "");
 		local nodeWeapon = findNode(tCmd);
+		if TableLinkActions.isSwade() then
+			TraitManager.rollDamage((TableLinkActions.swadeActor(rActor)), nodeWeapon);
+			return;
+		end
+		if TableLinkActions.isCypher() then
+			TableLinkActions.performCypherDamage(rActor, nodeWeapon);
+			return;
+		end
+		-- AD&D 2E: damage is per entry of the weapon's damagelist; a weapon rolls its first.
+		if has(WeaponManagerADND, "onDamageActionSingle") then
+			local nodeDamage = nodeWeapon;
+			if not DB.getPath(nodeWeapon):match("%.damagelist%.") then
+				local aEntries = DB.getChildList(nodeWeapon, "damagelist");
+				table.sort(aEntries, function(a, b) return DB.getName(a) < DB.getName(b); end);
+				nodeDamage = aEntries[1];
+			end
+			if not nodeDamage then
+				return false, "this weapon has no damage";
+			end
+			WeaponManagerADND.onDamageActionSingle(nil, rActor, nodeDamage);
+			return;
+		end
 		if has(ActionDamage, "getDamageAction") then
 			ActionDamage.performRoll(nil, rActor, ActionDamage.getDamageAction(nodeWeapon));
 			return;
@@ -697,7 +1075,7 @@ function registerStandardKinds()
 			ActionDamage.performRoll(nil, rActor, rAction);
 		end
 	end, function()
-		return has(ActionDamage, "getDamageAction")
+		return has(ActionDamage, "getDamageAction") or TableLinkActions.isSwade() or has(WeaponManagerADND, "onDamageActionSingle") or TableLinkActions.isCypher()
 			or ((has(CharWeaponManager, "buildDamageAction") or has(CharManager, "getWeaponDamageRollStructures"))
 				and (has(ActionDamageD20, "performRoll") or has(ActionDamage, "performRoll")));
 	end);
@@ -823,6 +1201,20 @@ function registerStandardKinds()
 	TableLinkActions.registerKind("skill", function(rActor, tCmd)
 		checkOwnNode(rActor, tCmd.node or "");
 		local nodeSkill = findNode(tCmd);
+		if TableLinkActions.isSwade() then
+			-- SWADE rolls the skill's die field (skills.*.skill), like its own sheet.
+			local nodeDie = DB.getChild(nodeSkill, "skill") or nodeSkill;
+			TraitManager.rollTrait((TableLinkActions.swadeActor(rActor)), nodeDie);
+			return;
+		end
+		if TableLinkActions.isCypher() then
+			TableLinkActions.performCypherSkill(rActor, nodeSkill);
+			return;
+		end
+		if TableLinkActions.isOSE() then
+			TableLinkActions.performOSESkill(rActor, nodeSkill);
+			return;
+		end
 		local sStyle = TableLinkActions.getSkillStyle(nodeSkill);
 		if sStyle == "pc" then
 			ActionSkill.performPCRoll(nil, rActor, nodeSkill);
@@ -840,7 +1232,7 @@ function registerStandardKinds()
 		else
 			ActionSkill.performRoll(nil, rActor, nodeSkill);
 		end
-	end, function() return has(ActionSkill, "performPCRoll") or has(ActionSkill, "performRoll"); end);
+	end, function() return has(ActionSkill, "performPCRoll") or has(ActionSkill, "performRoll") or TableLinkActions.isSwade() or TableLinkActions.isOSE(); end);
 
 	-- Traveller (MGT2) "Misc Actions": a named roll of type Skill, Heal or Tactics.
 	TableLinkActions.registerKind("miscaction", function(rActor, tCmd)
@@ -860,13 +1252,47 @@ function registerStandardKinds()
 
 	-- Saving throw by ability name ("dexterity").
 	TableLinkActions.registerKind("save", function(rActor, tCmd)
-		ActionSave.performRoll(nil, rActor, tostring(tCmd.stat or ""));
-	end, function() return has(ActionSave, "performRoll"); end);
+		local sSave = tostring(tCmd.stat or "");
+		if TableLinkActions.isCypher() then   -- a defense roll with that stat
+			local nTraining, nAssets, nMod = CharStatManager.getDefense(rActor, sSave);
+			ActionDefense.payCostAndRoll(nil, rActor, { label = capitalized(sSave), sStat = sSave,
+				nTraining = nTraining, nAssets = nAssets, nModifier = nMod });
+			return;
+		end
+		if TableLinkActions.isOSE() then   -- as the OSE sheet: d20 against the save's score
+			local nScore = DB.getValue(ActorManager.getCreatureNode(rActor), "saves." .. sSave .. ".score", 0);
+			RollManager.performRoll(nil, rActor, "save", { "d20" }, 0,
+				oseLabel("roll_" .. sSave .. "_base", sSave:sub(1, 1):upper() .. sSave:sub(2)), tostring(nScore));
+			return;
+		end
+		ActionSave.performRoll(nil, rActor, sSave);
+	end, function() return has(ActionSave, "performRoll") or TableLinkActions.isOSE() or TableLinkActions.isCypher(); end);
 
 	-- Ability check by ability name (ActionCheck in 5E, ActionAbility in the 3.5E
 	-- family, ActionCharacteristics in Traveller: 2D + the characteristic DM).
 	TableLinkActions.registerKind("check", function(rActor, tCmd)
 		local sStat = tostring(tCmd.stat or "");
+		if TableLinkActions.isSwade() then
+			local rSW, sType, nodeActor = TableLinkActions.swadeActor(rActor);
+			if (sStat == "run" or sStat == "rundie") and has(MovementManager, "rollRun") then
+				MovementManager.rollRun(rSW, DB.getChild(nodeActor, "rundie")); -- running: Pace + run die
+				return;
+			end
+			TraitManager.makeAttributeRoll(sType, nodeActor, sStat);
+			return;
+		end
+		if TableLinkActions.isCypher() then
+			ActionStat.payCostAndRoll(nil, rActor, { label = capitalized(sStat), sStat = sStat });
+			return;
+		end
+		if TableLinkActions.isOSE() then
+			TableLinkActions.performOSECheck(rActor, sStat);
+			return;
+		end
+		if TableLinkActions.isDaggerheart() then
+			TableLinkActions.performDaggerheartTrait(rActor, sStat, TableLinkActions.isTrue(tCmd.reaction));
+			return;
+		end
 		if has(ActionCheck, "performRoll") then
 			ActionCheck.performRoll(nil, rActor, sStat);
 		elseif has(ActionAbility, "performRoll") then
@@ -877,17 +1303,39 @@ function registerStandardKinds()
 			local nDM = DB.getValue(nodeActor, "attributes." .. sShort .. "_mod", 0);
 			ActionCharacteristics.performRoll(nil, rActor, 2, sStat, nDM, 0);
 		end
-	end, function() return has(ActionCheck, "performRoll") or has(ActionAbility, "performRoll") or has(ActionCharacteristics, "performRoll"); end);
+	end, function()
+		return has(ActionCheck, "performRoll") or has(ActionAbility, "performRoll") or has(ActionCharacteristics, "performRoll")
+			or TableLinkActions.isSwade() or TableLinkActions.isDaggerheart() or TableLinkActions.isOSE()
+			or TableLinkActions.isCypher();
+	end);
 
 	-- Initiative.
 	TableLinkActions.registerKind("init", function(rActor, _)
+		if TableLinkActions.isCypher() and has(ActionInit, "payCostAndRoll") then
+			local rAction = { sStat = "speed" };
+			rAction.nTraining, rAction.nAssets, rAction.nModifier = CharStatManager.getInitiative(rActor);
+			ActionInit.payCostAndRoll(nil, rActor, rAction);
+			return;
+		end
+		if not has(ActionInit, "performRoll") and TableLinkActions.isOSE() then
+			RollManager.performRoll(nil, rActor, "init", { "d6" }, 0, "Initiative Roll"); -- OSE: d6, as its sheet
+			return;
+		end
 		ActionInit.performRoll(nil, rActor);
-	end, function() return has(ActionInit, "performRoll"); end);
+	end, function() return has(ActionInit, "performRoll") or TableLinkActions.isOSE(); end);
 
-	-- Death saving throw.
+	-- Death saving throw (5E); Pathfinder 2E's recovery check while dying.
 	TableLinkActions.registerKind("death", function(rActor, _)
-		ActionSave.performDeathRoll(nil, rActor);
-	end, function() return has(ActionSave, "performDeathRoll"); end);
+		if TableLinkActions.isCypher() then
+			ActionRecovery.performRoll(nil, rActor, {});   -- Cypher's recovery roll
+			return;
+		end
+		if has(ActionSave, "performDeathRoll") then
+			ActionSave.performDeathRoll(nil, rActor);
+		else
+			ActionRecovery.performRoll(nil, rActor, ActorManager.getCreatureNode(rActor));
+		end
+	end, function() return has(ActionSave, "performDeathRoll") or has(ActionRecovery, "performRoll"); end);
 
 	-- Any dice expression ("2d6+3"), e.g. a generic sheet field or a dice tray.
 	TableLinkActions.registerKind("dice", function(rActor, tCmd)

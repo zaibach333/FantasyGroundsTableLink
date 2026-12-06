@@ -1,0 +1,487 @@
+{
+  "id": "cypher",
+  "name": "Cypher System (Numenera, The Strange)",
+  "version": 1,
+  "rulesets": [
+    "Cypher System",
+    "Numenera",
+    "The Strange"
+  ],
+  "header": {
+    "name": "name",
+    "token": "token",
+    "subtitle": [
+      {
+        "path": "class.descriptor.name"
+      },
+      {
+        "path": "class.type.name"
+      },
+      {
+        "path": "class.focus.name"
+      }
+    ],
+    "stats": [
+      {
+        "label": "Might",
+        "path": "stats.might.current",
+        "max": "stats.might.max",
+        "action": {
+          "kind": "check",
+          "stat": "might"
+        }
+      },
+      {
+        "label": "Speed",
+        "path": "stats.speed.current",
+        "max": "stats.speed.max",
+        "action": {
+          "kind": "check",
+          "stat": "speed"
+        }
+      },
+      {
+        "label": "Intellect",
+        "path": "stats.intellect.current",
+        "max": "stats.intellect.max",
+        "action": {
+          "kind": "check",
+          "stat": "intellect"
+        }
+      },
+      {
+        "label": "Armor",
+        "path": "defenses.armor.total"
+      },
+      {
+        "label": "Effort",
+        "path": "effort.total"
+      },
+      {
+        "label": "Init",
+        "path": "initiative.total",
+        "format": "signed",
+        "action": {
+          "kind": "init"
+        }
+      }
+    ]
+  },
+  "health": [
+    {
+      "label": "Might",
+      "current": "stats.might.current",
+      "max": "stats.might.max"
+    },
+    {
+      "label": "Speed",
+      "current": "stats.speed.current",
+      "max": "stats.speed.max"
+    },
+    {
+      "label": "Intellect",
+      "current": "stats.intellect.current",
+      "max": "stats.intellect.max"
+    }
+  ],
+  "tabs": [
+    {
+      "id": "actions",
+      "title": "Actions",
+      "icon": "swords",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Attacks",
+          "path": "attacklist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "atkrange",
+            "buttons": [
+              {
+                "label": "Attack",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}"
+                },
+                "drag": true
+              },
+              {
+                "label": "Damage",
+                "icon": "burst",
+                "action": {
+                  "kind": "damage",
+                  "node": "{node}"
+                },
+                "drag": true
+              }
+            ],
+            "counter": {
+              "label": "Ammo",
+              "used": "ammo",
+              "max": "maxammo",
+              "hideIfMaxZero": true
+            },
+            "details": true
+          }
+        },
+        {
+          "type": "powers",
+          "title": "Abilities",
+          "path": "abilitylist",
+          "group": "group",
+          "groupDefault": "Abilities",
+          "name": "name",
+          "summary": "none",
+          "description": "description",
+          "actions": "actions",
+          "actionOrder": "order",
+          "actionKind": "power"
+        }
+      ]
+    },
+    {
+      "id": "stats",
+      "title": "Stats",
+      "icon": "person",
+      "widgets": [
+        {
+          "type": "stats",
+          "title": "Stat rolls",
+          "items": [
+            {
+              "label": "Might",
+              "path": "stats.might.current",
+              "action": {
+                "kind": "check",
+                "stat": "might"
+              }
+            },
+            {
+              "label": "Speed",
+              "path": "stats.speed.current",
+              "action": {
+                "kind": "check",
+                "stat": "speed"
+              }
+            },
+            {
+              "label": "Intellect",
+              "path": "stats.intellect.current",
+              "action": {
+                "kind": "check",
+                "stat": "intellect"
+              }
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Defense rolls",
+          "items": [
+            {
+              "label": "Might defense",
+              "path": "stats.might.def.training",
+              "action": {
+                "kind": "save",
+                "stat": "might"
+              },
+              "always": true
+            },
+            {
+              "label": "Speed defense",
+              "path": "stats.speed.def.training",
+              "action": {
+                "kind": "save",
+                "stat": "speed"
+              },
+              "always": true
+            },
+            {
+              "label": "Intellect defense",
+              "path": "stats.intellect.def.training",
+              "action": {
+                "kind": "save",
+                "stat": "intellect"
+              },
+              "always": true
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Edge",
+          "items": [
+            {
+              "label": "Might",
+              "path": "stats.might.edge"
+            },
+            {
+              "label": "Speed",
+              "path": "stats.speed.edge"
+            },
+            {
+              "label": "Intellect",
+              "path": "stats.intellect.edge"
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Condition",
+          "items": [
+            {
+              "label": "Might pool",
+              "path": "stats.might.current",
+              "editable": true
+            },
+            {
+              "label": "Speed pool",
+              "path": "stats.speed.current",
+              "editable": true
+            },
+            {
+              "label": "Intellect pool",
+              "path": "stats.intellect.current",
+              "editable": true
+            },
+            {
+              "label": "Damage track (0 hale – 3 dead)",
+              "path": "health.damagetrack",
+              "editable": true
+            },
+            {
+              "label": "Recovery rolls used",
+              "path": "health.recovery.used",
+              "editable": true
+            },
+            {
+              "label": "Recovery roll",
+              "path": "health.recovery.total",
+              "format": "signed",
+              "action": {
+                "kind": "death"
+              },
+              "always": true
+            },
+            {
+              "label": "XP",
+              "path": "xp",
+              "editable": true
+            },
+            {
+              "label": "Cypher limit",
+              "path": "cypherlimit"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "title": "Skills",
+      "icon": "skills",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Skills",
+          "path": "skilllist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "stat",
+            "tap": {
+              "kind": "skill",
+              "node": "{node}"
+            },
+            "drag": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "inventory",
+      "title": "Inventory",
+      "icon": "backpack",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Money",
+          "path": "coins",
+          "compact": true,
+          "row": {
+            "title": "name",
+            "value": "amount",
+            "valueEditable": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Equipment & cyphers",
+          "path": "inventorylist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "type",
+            "value": "count",
+            "valueEditable": true,
+            "carried": "carried",
+            "details": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Languages",
+          "path": "languagelist",
+          "sort": "name",
+          "compact": true,
+          "row": {
+            "title": "name"
+          }
+        },
+        {
+          "type": "loot",
+          "title": "Party loot"
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "title": "Notes",
+      "icon": "notes",
+      "widgets": [
+        {
+          "type": "field",
+          "title": "Notes",
+          "path": "notes",
+          "multiline": true,
+          "editable": true
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "title": "All data",
+      "icon": "star",
+      "widgets": [
+        {
+          "type": "tree"
+        }
+      ]
+    },
+    {
+      "id": "dice",
+      "title": "Dice",
+      "icon": "dice",
+      "widgets": [
+        {
+          "type": "dice"
+        }
+      ]
+    }
+  ],
+  "npc": {
+    "name": "Creature",
+    "header": {
+      "name": "name",
+      "token": "token",
+      "subtitle": [
+        {
+          "path": "type"
+        }
+      ],
+      "stats": [
+        {
+          "label": "HP",
+          "type": "hp",
+          "total": "hptotal",
+          "wounds": "wounds",
+          "temp": "hptemp"
+        }
+      ]
+    },
+    "tabs": [
+      {
+        "id": "actions",
+        "title": "Actions",
+        "icon": "swords",
+        "widgets": [
+          {
+            "type": "npcpowers",
+            "lists": [
+              {
+                "title": "Traits",
+                "path": "traits"
+              },
+              {
+                "title": "Actions",
+                "path": "actions"
+              },
+              {
+                "title": "Bonus actions",
+                "path": "bonusactions"
+              },
+              {
+                "title": "Reactions",
+                "path": "reactions"
+              },
+              {
+                "title": "Legendary actions",
+                "path": "legendaryactions"
+              },
+              {
+                "title": "Lair actions",
+                "path": "lairactions"
+              },
+              {
+                "title": "Innate spells",
+                "path": "innatespells"
+              },
+              {
+                "title": "Spells",
+                "path": "spells"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "skills",
+        "title": "Skills",
+        "icon": "skills",
+        "widgets": [
+          {
+            "type": "autoSkills"
+          },
+          {
+            "type": "skillstring",
+            "title": "Skills",
+            "path": "skills"
+          }
+        ]
+      },
+      {
+        "id": "data",
+        "title": "All data",
+        "icon": "star",
+        "widgets": [
+          {
+            "type": "tree"
+          }
+        ]
+      },
+      {
+        "id": "dice",
+        "title": "Dice",
+        "icon": "dice",
+        "widgets": [
+          {
+            "type": "dice"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -234,6 +234,19 @@ class ExportTests(unittest.TestCase):
         self.assertEqual((msg.get("total"), msg.get("mod")), (18, 3))
         self.assertNotIn("fields", msg)
 
+    def test_chat_dice_kept_for_rulesets_with_their_own_cards(self):
+        """Savage Worlds builds its cards itself (no createActionMessage) and edits them
+        before delivery: the dice are remembered as the card is delivered."""
+        h = self.h
+        h.T.stripDice = True
+        h.E.Comm.deliverChatMessage(h._to_lua({
+            "text": "Agility [via Tablet] (1)", "dice": [{"type": "d8", "result": 8}, {"type": "d8", "result": 3}],
+            "diemodifier": 1}))
+        msg = h.events("chat")[-1]["msg"]
+        self.assertEqual((msg.get("total"), len(msg.get("dice", []))), (12, 2))
+        self.assertEqual(msg["text"], "Agility (1) [via Tablet]")   # the tag back at the end
+        self.assertNotIn("fields", msg)
+
     def test_chat_dice_found_when_the_ruleset_edits_the_text(self):
         """5E's damage/heal handler strips " [MOD:...]" after creating the message."""
         h = self.h
@@ -267,6 +280,24 @@ class ExportTests(unittest.TestCase):
         msg = self.h.events("chat")[-1]["msg"]
         self.assertEqual(msg["total"], 14)
         self.assertEqual([d["type"] for d in msg["dice"]], ["d20", "d20"])
+
+    def test_chat_copies_delivered_twice_are_mirrored_once(self):
+        """Savage Worlds hands each message to receive callbacks twice; devices get it once."""
+        h = self.h
+        h.T.time = 1000
+        def receive(text, result):
+            h.lua.eval("""function(T, text, result)
+                local m = { sender = "Test", text = text, dice = { { type = "d8", result = result } } }
+                for _, fn in ipairs(T.receive) do fn(m) end
+            end""")(h.T, text, result)
+        before = len(h.events("chat"))
+        receive("Agility", 5)
+        receive("Agility", 5)          # the copy
+        receive("Agility", 3)          # another card of the roll: different dice
+        self.assertEqual(len(h.events("chat")) - before, 2)
+        h.T.time = 1010
+        receive("Agility", 3)          # the same again later: a new message
+        self.assertEqual(len(h.events("chat")) - before, 3)
 
     def test_chat_without_readable_dice_reports_fields(self):
         self.h.E.Comm.deliverChatMessage(self.h._to_lua({"sender": "Ruven", "text": "x", "dice": "weird", "diemodifier": 1}))
@@ -390,6 +421,112 @@ class NewFeatureTests(unittest.TestCase):
         self.assertIn("[DAMAGE]", last.sDesc)
         self.assertEqual(last.sTableLink, "Tab")
         self.assertIn("[via Tab]", list(self.h.T.messages.values())[-1].text)
+
+    def swade_style(self, secret=False):
+        """A ruleset (like SWADE) whose result handler builds its own chat card,
+        sent as "[GM] <name>" when the host rolls for a PC, plus a follow-up line."""
+        lua = self.h.lua.eval("""function(T, Comm, secret) T.resultHandler = function(rSource, _, rRoll)
+            Comm.deliverChatMessage({ sender = "[GM] " .. rSource.sName, text = rRoll.sDesc,
+                dice = { { type = "d6", result = 4 } }, secret = secret });
+            Comm.deliverChatMessage({ sender = "", text = "[Goblin] Toughness: 5 -> Shaken!", secret = true });
+        end end""")
+        lua(self.h.T, self.h.E.Comm, secret)
+
+    def test_own_chat_card_ruleset_is_tagged_and_sent_as_character(self):
+        self.swade_style(secret=True)
+        cid = self.h.command("perform", actor="charsheet.id-00001", kind="dice", expr="1d6",
+                             desc="Fighting", device="Tab")
+        self.assertTrue(self.h.ack(cid)["ok"], self.h.ack(cid))
+        card, followup = list(self.h.T.chat.values())[-2:]
+        self.assertEqual(card.sender, "Ruven")
+        self.assertIn("[via Tab]", card.text)
+        self.assertFalse(card.secret)
+        # follow-up lines keep their sender and visibility
+        self.assertEqual((followup.sender, followup.secret), ("", True))
+        self.assertNotIn("[via", followup.text)
+
+    def test_own_chat_card_from_host_roll_is_untouched(self):
+        self.swade_style()
+        r = self.h.lua.eval('function(AM) AM.roll({ sName = "Ruven" }, nil, { sType = "dice", sDesc = "Fighting" }) end')
+        r(self.h.E.ActionsManager)
+        card = list(self.h.T.chat.values())[-2]
+        self.assertEqual(card.sender, "[GM] Ruven")
+        self.assertNotIn("[via", card.text)
+
+    def swade(self):
+        """A tiny Savage Worlds: TraitManager rolls go through RollsManager, whose
+        custom data carries the sender ("[GM] Ruven" when the host rolls)."""
+        self.h.lua.eval("""function(E, T)
+            T.sw = {}
+            E.CharacterManager = { getActorShortcut = function(sType, node)
+                return { class = sType, recordname = E.DB.getPath(node) } end }
+            local RM = {}
+            E.RollsManager = RM
+            function RM.createRollMessage(rRoll)
+                return { sender = rRoll.rCustom.sender, text = rRoll.sDesc, secret = true }
+            end
+            function RM.throwDice(sType, aDices, nMod, sDesc, rCustom, rSource)
+                -- the dice land (twice when one aces): a card each time
+                for _ = 1, 2 do
+                    table.insert(T.sw, { type = sType, actor = rSource, msg = RM.createRollMessage({ sDesc = sDesc, rCustom = rCustom }) })
+                end
+            end
+            local function throw(sType, rActor, node)
+                RM.throwDice(sType, {}, 0, E.DB.getValue(node, "name", ""), { sender = "[GM] Ruven" }, rActor)
+            end
+            E.TraitManager = {
+                -- like SWADE: only a die field rolls (skills.*.skill); a skill record rolls nothing
+                rollTrait = function(rActor, node)
+                    if E.DB.getName(node) ~= "skill" then return end
+                    throw("traitdice", rActor, node.parent)
+                end,
+                rollAttack = function(rActor, node) throw("attackdice", rActor, node) end,
+                rollDamage = function(rActor, node) throw("damagedice", rActor, node) end,
+                makeAttributeRoll = function(sType, node, sStat)
+                    RM.throwDice("traitdice", {}, 0, sStat, { sender = "[GM] Ruven" }, { class = sType, recordname = E.DB.getPath(node) })
+                end,
+            }
+            E.MovementManager = { rollRun = function(rActor)
+                RM.throwDice("rundice", {}, 0, "Run", { sender = "[GM] Ruven" }, rActor) end }
+            E.TableLinkActions.start()
+        end""")(self.h.E, self.h.T)
+
+    def test_swade_rolls_are_sent_by_the_character_and_tagged(self):
+        self.swade()
+        self.h.set("charsheet.id-00001.skilllist.id-00001.skill", "dice", "d6")
+        base = "charsheet.id-00001"
+        for kind, extra, typ, text in [
+            ("skill", {"node": base + ".skilllist.id-00001"}, "traitdice", "Stealth"),
+            ("check", {"stat": "agility"}, "traitdice", "agility"),
+            ("check", {"stat": "run"}, "rundice", "Run"),
+            ("attack", {"node": base + ".weaponlist.id-00001"}, "attackdice", "Longbow"),
+            ("damage", {"node": base + ".weaponlist.id-00001"}, "damagedice", "Longbow"),
+        ]:
+            cid = self.h.command("perform", actor=base, kind=kind, device="Tab", **extra)
+            self.assertTrue(self.h.ack(cid)["ok"], (kind, self.h.ack(cid)))
+            rolls = list(self.h.T.sw.values())
+            for r in rolls[-2:]:   # the card and the ace's card
+                self.assertEqual((r.type, r.actor["class"], r.actor.recordname), (typ, "pc", base))
+                self.assertEqual(r.msg.sender, "Ruven")
+                self.assertEqual(r.msg.text, text + " [via Tab]")
+                self.assertFalse(r.msg.secret)
+        # The card gets its dice and more text after it's built; FGU hands chat
+        # callbacks a copy without the dice (and without going through any hook).
+        card = self.h.E.RollsManager.createRollMessage(self.h._to_lua(
+            {"sDesc": "Athletics", "rCustom": {"sender": "Ruven", "tablelink": "Tab"}}))
+        card.dice = self.h._to_lua([{"type": "d8", "result": 8}, {"type": "d8", "result": 5}])
+        card.diemodifier = -2
+        card.text = card.text + ", [Raise!]"
+        self.h.lua.eval("""function(T, card)
+            local copy = { hasdice = true, sender = card.sender, text = card.text }
+            for _, fn in ipairs(T.receive) do fn(copy) end
+        end""")(self.h.T, card)
+        msg = self.h.events("chat")[-1]["msg"]
+        self.assertEqual((msg.get("total"), msg["text"]), (11, "Athletics, [Raise!] [via Tab]"))
+        # The GM's own rolls keep "[GM]" and no tag.
+        self.h.E.TraitManager.rollTrait({"class": "pc", "recordname": base}, self.h.E.DB.findNode(base + ".skilllist.id-00001.skill"))
+        last = list(self.h.T.sw.values())[-1].msg
+        self.assertEqual((last.sender, last.text), ("[GM] Ruven", "Stealth"))
 
     def test_legacy_power_use_spends_slot_and_posts_power(self):
         s = self.h.set
@@ -586,6 +723,37 @@ class NewFeatureTests(unittest.TestCase):
         self.h.command("perform", actor="charsheet.id-00001", kind="attack",
                        node="charsheet.id-00001.weaponlist.id-00001", device="T")
         self.assertEqual(self.rolls()[-1].rRoll.nMod, 9)
+        # Pathfinder 2E stores attack1..3 (multiple attack penalty included) and spends ammo;
+        # 3.5E stores attackview1..4. "order" picks which attack.
+        w = "charsheet.id-00001.weaponlist.id-00001"
+        for n, v in ((1, 7), (2, 2), (3, -3)):
+            s(f"{w}.attack{n}", "number", v)
+        s(w + ".attacks", "number", 3)
+        E.CharManager.decrementAmmo = lua.eval("""function(E) return function(nodeChar, nodeWeapon)
+            E.DB.setValue(E.DB.getPath(nodeWeapon) .. ".ammo", "number", E.DB.getValue(nodeWeapon, "ammo", 0) + 1) end end""")(E)
+        for order, mod in ((None, 7), (2, 2), (3, -3), (9, -3)):
+            extra = {} if order is None else {"order": order}
+            self.h.command("perform", actor="charsheet.id-00001", kind="attack", node=w, device="T", **extra)
+            self.assertEqual(self.rolls()[-1].rRoll.nMod, mod, order)
+        self.assertEqual(E.DB.getValue(w + ".ammo"), 4)
+        cid = self.h.command("action_texts", actor="charsheet.id-00001")
+        texts = self.h.events("action_texts")[-1]["texts"]
+        self.assertEqual((texts[w + "#attack1"], texts[w + "#attack2"], texts[w + "#attack3"]), ("+7", "+2", "-3"))
+        # 3.5E full attack: every iterative attack (attackview1..n) in one go, tagged [FULL].
+        E.ActionAttack.getRoll = lua.eval("""function() return function(rActor, r)
+            return { sType = "attack", sDesc = "[ATTACK #" .. r.order .. "] " .. r.label, aDice = { { type = "d20" } }, nMod = r.modifier };
+        end end""")()
+        w2 = "charsheet.id-00001.weaponlist.id-00002"
+        s(w2 + ".name", "string", "Waraxe")
+        s(w2 + ".attacks", "number", 2)
+        s(w2 + ".attackview1", "number", 10)
+        s(w2 + ".attackview2", "number", 5)
+        before = len(self.rolls())
+        cid = self.h.command("perform", actor="charsheet.id-00001", kind="attack", node=w2, order="full", device="T")
+        self.assertTrue(self.h.ack(cid)["ok"], self.h.ack(cid))
+        full = [r.rRoll for r in self.rolls()[before:]]
+        self.assertEqual([(r.sDesc, r.nMod) for r in full],
+                         [("[ATTACK #1] Waraxe [FULL]", 10), ("[ATTACK #2] Waraxe [FULL]", 5)])
         # skills via performPCRoll when the ruleset has it
         E.ActionSkill.performPCRoll = lua.eval("""function(E, AM) return function(_, rActor, node)
             AM.performAction(nil, rActor, { sType = "skill", sDesc = "[PC SKILL]", aDice = { { type = "d20" } }, nMod = 0 });
@@ -594,6 +762,157 @@ class NewFeatureTests(unittest.TestCase):
         self.h.command("perform", actor="charsheet.id-00001", kind="skill",
                        node="charsheet.id-00001.skilllist.id-00001", device="T")
         self.assertIn("[PC SKILL]", self.rolls()[-1].rRoll.sDesc)
+
+    def test_daggerheart_trait_and_reaction_rolls(self):
+        """Daggerheart: a trait roll is the Hope and Fear dice + the trait, as the sheet makes it;
+        a reaction roll is a save against the trait."""
+        E, lua = self.h.E, self.h.lua
+        E.ActionCheck = None
+        lua.eval("""function(E, AM)
+            E.ActorManagerDH = { getBaseDice = function() return { "d12", "d12" } end }
+            E.PowerManagerDH = { collectStat = function(rActor, s)
+                return E.DB.getValue(rActor.sCreatureNode .. ".traits." .. s .. ".total", 0) end }
+            E.ActionPower = {
+                performAction = function(_, rActor, rAction)
+                    local c = rAction.clauses[1]
+                    local aDice = {}
+                    for _, d in ipairs(c.dice) do table.insert(aDice, { type = d }) end
+                    AM.performAction(nil, rActor, { sType = "attack", sDesc = "[DUALITY] " .. rAction.label
+                        .. (rAction.bDuality and " hope/fear" or ""), aDice = aDice, nMod = c.modifier })
+                end,
+                getSaveVsRoll = function(rActor, rAction)
+                    return { sType = "save", sDesc = "[REACTION] " .. rAction.save, aDice = { { type = "d20" } }, nMod = 0 }
+                end,
+            }
+        end""")(E, E.ActionsManager)
+        self.h.set("charsheet.id-00001.traits.agility.total", "number", 2)
+        cid = self.h.command("perform", actor="charsheet.id-00001", kind="check", stat="agility", device="T")
+        self.assertTrue(self.h.ack(cid)["ok"], self.h.ack(cid))
+        r = self.rolls()[-1].rRoll
+        self.assertEqual((r.sDesc, r.nMod, len(r.aDice)), ("[DUALITY] agility hope/fear", 2, 2))
+        self.h.command("perform", actor="charsheet.id-00001", kind="check", stat="agility", reaction=True, device="T")
+        self.assertEqual(self.rolls()[-1].rRoll.sDesc, "[REACTION] agility")
+
+    def test_adnd2e_weapon_attack_and_damage_entry(self):
+        """AD&D 2E: weapons attack through WeaponManagerADND; damage rolls a damagelist entry."""
+        E, lua, s = self.h.E, self.h.lua, self.h.set
+        E.CharWeaponManager = None
+        E.WeaponManagerADND = lua.eval("""function(E, AM) return {
+            onAttackAction = function(_, rActor, nodeWeapon)
+                AM.performAction(nil, rActor, { sType = "attack", sDesc = "[ATTACK] " .. E.DB.getValue(nodeWeapon, "name", ""), aDice = { { type = "d20" } }, nMod = 0 })
+            end,
+            onDamageActionSingle = function(_, rActor, nodeDamage)
+                AM.performAction(nil, rActor, { sType = "damage", sDesc = "[DAMAGE] " .. E.DB.getPath(nodeDamage), aDice = { { type = "d8" } }, nMod = 0 })
+            end,
+        } end""")(E, E.ActionsManager)
+        w = "charsheet.id-00001.weaponlist.id-00001"
+        s(w + ".name", "string", "Long sword")
+        s(w + ".damagelist.id-00002.dice", "dice", "d12")
+        s(w + ".damagelist.id-00001.dice", "dice", "d8")
+        cid = self.h.command("perform", actor="charsheet.id-00001", kind="attack", node=w, device="T")
+        self.assertTrue(self.h.ack(cid)["ok"], self.h.ack(cid))
+        self.assertEqual(self.rolls()[-1].rRoll.sDesc, "[ATTACK] Long sword")
+        self.h.command("perform", actor="charsheet.id-00001", kind="damage", node=w, device="T")
+        self.assertEqual(self.rolls()[-1].rRoll.sDesc, "[DAMAGE] " + w + ".damagelist.id-00001")
+        self.h.command("perform", actor="charsheet.id-00001", kind="damage", node=w + ".damagelist.id-00002", device="T")
+        self.assertEqual(self.rolls()[-1].rRoll.sDesc, "[DAMAGE] " + w + ".damagelist.id-00002")
+
+    def test_ose_checks_skills_and_initiative_roll_under(self):
+        """Old School Essentials: RollManager rolls with the target number as text, like its sheet."""
+        E, lua, s = self.h.E, self.h.lua, self.h.set
+        E.ActionCheck = None
+        E.ActionInit = None
+        lua.eval("""function(E, AM)
+            E.ActorManagerOSE = {}
+            E.RollManager = { performRoll = function(_, rActor, sType, aDice, nBonus, sName, sAction)
+                local tDice = {}
+                for _, d in ipairs(aDice) do table.insert(tDice, { type = d }) end
+                AM.performAction(nil, rActor, { sType = sType, sDesc = sName .. " vs " .. tostring(sAction), aDice = tDice, nMod = nBonus })
+            end }
+        end""")(E, E.ActionsManager)
+        s("charsheet.id-00001.abilities.strength.score", "number", 13)
+        cid = self.h.command("perform", actor="charsheet.id-00001", kind="check", stat="strength", device="T")
+        self.assertTrue(self.h.ack(cid)["ok"], self.h.ack(cid))
+        r = self.rolls()[-1].rRoll
+        self.assertEqual((r.sType, r.sDesc, r.aDice[1].type), ("check", "Strength vs 13", "d20"))
+        sk = "charsheet.id-00001.skilllist.id-00001"
+        s(sk + ".name", "string", "pick locks")
+        s(sk + ".chance", "number", 15)
+        self.h.command("perform", actor="charsheet.id-00001", kind="skill", node=sk, device="T")
+        r = self.rolls()[-1].rRoll
+        self.assertEqual((r.sDesc, r.aDice[1].type), ("Pick locks vs 15", "d100"))
+        self.h.command("perform", actor="charsheet.id-00001", kind="init", device="T")
+        r = self.rolls()[-1].rRoll
+        self.assertEqual((r.sType, r.aDice[1].type), ("init", "d6"))
+        s("charsheet.id-00001.saves.wands.score", "number", 12)
+        self.h.command("perform", actor="charsheet.id-00001", kind="save", stat="wands", device="T")
+        r = self.rolls()[-1].rRoll
+        self.assertEqual((r.sType, r.sDesc), ("save", "Wands vs 12"))
+
+    def test_cypher_stat_defense_skill_init_and_recovery(self):
+        """Cypher System: every roll goes through payCostAndRoll with the sheet's action table."""
+        E, lua, s = self.h.E, self.h.lua, self.h.set
+        E.ActionCheck = None
+        lua.eval("""function(E, AM)
+            local function roller(sType) return {
+                payCostAndRoll = function(_, rActor, r)
+                    AM.performAction(nil, rActor, { sType = sType, sDesc = "[" .. sType:upper() .. "] " .. tostring(r.label or r.sStat)
+                        .. " t" .. tostring(r.nTraining or "-"), aDice = { { type = "d20" } }, nMod = r.nModifier or 0 })
+                end,
+                performRoll = function(_, rActor, r)
+                    AM.performAction(nil, rActor, { sType = sType, sDesc = "[" .. sType:upper() .. "]", aDice = { { type = "d6" } }, nMod = 0 })
+                end } end
+            E.ActionStat = roller("stat"); E.ActionDefense = roller("defense"); E.ActionInit = roller("init")
+            E.ActionRecovery = roller("recovery")
+            E.ActionSkill.payCostAndRoll = roller("skill").payCostAndRoll
+            E.ActionSave.performDeathRoll = nil
+            E.CharStatManager = {
+                getDefense = function(rActor, sStat) return 2, 0, 1 end,
+                getInitiative = function(rActor) return 3, 1, 0 end,
+            }
+        end""")(E, E.ActionsManager)
+        def last(**cmd):
+            cid = self.h.command("perform", actor="charsheet.id-00001", device="T", **cmd)
+            self.assertTrue(self.h.ack(cid)["ok"], self.h.ack(cid))
+            return self.rolls()[-1].rRoll
+        self.assertEqual(last(kind="check", stat="might").sDesc, "[STAT] Might t-")
+        r = last(kind="save", stat="speed")
+        self.assertEqual((r.sDesc, r.nMod), ("[DEFENSE] Speed t2", 1))
+        sk = "charsheet.id-00001.skilllist.id-00001"
+        s(sk + ".name", "string", "Stealth")
+        s(sk + ".training", "number", 2)
+        self.assertEqual(last(kind="skill", node=sk).sDesc, "[SKILL] Stealth t2")
+        self.assertEqual(last(kind="init").sDesc, "[INIT] speed t3")
+        self.assertEqual(last(kind="death").sDesc, "[RECOVERY]")
+        # Weapons (attacklist): attack with ammo, then out of ammo; damage.
+        lua.eval("""function(E, AM)
+            E.ActionAttack = { performRoll = function() end, payCostAndRoll = function(_, rActor, r)
+                AM.performAction(nil, rActor, { sType = "attack", sDesc = "[ATTACK] " .. r.label .. " vs " .. r.sDefenseStat, aDice = { { type = "d20" } }, nMod = r.nModifier })
+                return true end }
+            E.ActionDamage = { payCostAndRoll = function(_, rActor, r)
+                AM.performAction(nil, rActor, { sType = "damage", sDesc = "[DAMAGE] " .. r.label, aDice = {}, nMod = r.nDamage }) end }
+        end""")(E, E.ActionsManager)
+        w = "charsheet.id-00001.attacklist.id-00001"
+        s(w + ".name", "string", "Crossbow")
+        s(w + ".damage", "number", 4)
+        s(w + ".useammo", "string", "yes")
+        s(w + ".maxammo", "number", 1)
+        self.assertEqual(last(kind="attack", node=w).sDesc, "[ATTACK] Crossbow vs speed")
+        self.assertEqual(E.DB.getValue(w + ".ammo"), 1)
+        cid = self.h.command("perform", actor="charsheet.id-00001", kind="attack", node=w, device="T")
+        self.assertFalse(self.h.ack(cid)["ok"])
+        r = last(kind="damage", node=w)
+        self.assertEqual((r.sDesc, r.nMod), ("[DAMAGE] Crossbow", 4))
+
+    def test_pf2_recovery_check_for_death_kind(self):
+        E, lua = self.h.E, self.h.lua
+        E.ActionSave.performDeathRoll = None
+        E.ActionRecovery = lua.eval("""function(E, AM) return { performRoll = function(_, rActor, nodeChar)
+            AM.performAction(nil, rActor, { sType = "recovery", sDesc = "[RECOVERY] " .. E.DB.getPath(nodeChar), aDice = { { type = "d20" } }, nMod = 0 })
+        end } end""")(E, E.ActionsManager)
+        cid = self.h.command("perform", actor="charsheet.id-00001", kind="death", device="T")
+        self.assertTrue(self.h.ack(cid)["ok"], self.h.ack(cid))
+        self.assertEqual(self.rolls()[-1].rRoll.sDesc, "[RECOVERY] charsheet.id-00001")
 
     def test_traveller_skills_actions_and_characteristics(self):
         """MGT2: skills/misc actions rolled by name and total; characteristics via ActionCharacteristics."""

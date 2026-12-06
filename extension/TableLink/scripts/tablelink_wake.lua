@@ -63,6 +63,7 @@ function start()
 		try(function() Token.addEventHandler("onHover", TableLinkWake.onActivity); end);
 	end
 	try(function() DB.addHandler("combattracker.list.*", "onChildUpdate", TableLinkWake.onActivity); end);
+	try(function() DB.addHandler("combattracker.combatantgroups.*.combatants.*", "onChildUpdate", TableLinkWake.onActivity); end);
 	try(function() DB.addHandler("combattracker.round", "onUpdate", TableLinkWake.onActivity); end);
 	if Interface.addKeyedEventHandler then
 		try(function() Interface.addKeyedEventHandler("onWindowOpened", "", TableLinkWake.onWindowOpened); end);

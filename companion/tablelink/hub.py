@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from . import __version__
-from .ctview import ct_view, link_record, visible_ct_paths
+from .ctview import ct_entries, ct_view, is_ct_entry_path, link_record, visible_ct_paths
 from .devices import Device, DeviceRegistry
 from .fgu_link import CommandInbox, OutboxReader
 from .images import ImageResolver
@@ -210,7 +210,8 @@ class Hub:
                 parts = split(path)
                 if parts[:1] == ["combattracker"]:
                     ct_dirty = True
-                    chars_dirty = chars_dirty or len(parts) <= 4
+                    # an entry, or one of its fields (Savage Worlds: two levels deeper)
+                    chars_dirty = chars_dirty or len(parts) <= (6 if parts[1:2] == ["combatantgroups"] else 4)
                 if parts[:1] == ["charsheet"] and (len(parts) <= 2 or parts[2:] in (["name"], ["token"])):
                     chars_dirty = True
                 if under(path, LOOT_PATH):
@@ -407,10 +408,7 @@ class Hub:
             return []
         out = list(dev.actors)
         base = set(dev.actors)
-        for key, entry in self.store.children("combattracker.list").items():
-            if not isinstance(entry, dict):
-                continue
-            path = f"combattracker.list.{key}"
+        for path, entry, _ in ct_entries(self.store):
             if path in base:
                 continue
             originator = _v(entry, "polymorphism_originator")
@@ -529,9 +527,9 @@ class Hub:
                           "holders": self.registry.holders(path)})
         chars.sort(key=lambda c: str(c["name"]).lower())
         companions = []
-        for key, entry in self.store.children("combattracker.list").items():
+        for path, entry, _ in ct_entries(self.store):
             if is_companion_entry(entry):
-                path = f"combattracker.list.{key}"
+                key = path.rsplit(".", 1)[-1]
                 owner = self.registry.links.get(companion_key(entry), "")
                 companions.append({"path": path, "name": _v(entry, "name", key), "token": _v(entry, "token", "") or "",
                                    "holders": self.registry.holders(path), "linked_to": owner,
@@ -738,7 +736,7 @@ class Hub:
         parts = split(actor)
         if len(parts) == 2 and parts[0] == "charsheet":
             return isinstance(self.store.get(actor), dict)
-        if len(parts) == 3 and parts[:2] == ["combattracker", "list"]:
+        if is_ct_entry_path(actor):
             return is_companion_entry(self.store.get(actor))
         return False
 

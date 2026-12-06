@@ -2,7 +2,7 @@
 <root version="3.0">
 	<properties>
 		<name>Feature: TableLink Player Devices</name>
-		<version>0.4.5</version>
+		<version>0.4.8</version>
 		<author>zaibach333</author>
 		<description>Lets players at a physical table use phones/tablets (Android, Windows, macOS, Linux) to view their character sheet, the combat tracker and chat, and to make rolls that the host resolves. Requires the TableLink Companion app on the host PC.</description>
 		<loadorder>70</loadorder>

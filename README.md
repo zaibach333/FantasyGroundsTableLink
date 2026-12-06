@@ -11,7 +11,7 @@
 
 ## What players can do
 
-- **Character sheet** with all its tabs (5E, Starfinder and Traveller sheets; a generic sheet for any other CoreRPG ruleset), editable: HP, slots, ammo, items, coins, notes, death saves.
+- **Character sheet** with all its tabs (5E, Starfinder and Traveller sheets, plus sheets for Savage Worlds, Pathfinder 1E/2E, 3.5E, Daggerheart, AD&D 2E, OSE and Cypher that are included but not fully tested; a generic sheet for any other CoreRPG ruleset), editable: HP, slots, ammo, items, coins, notes, death saves.
 - **Rolls:** attacks, damage, spells and their actions, skills, saves, ability checks, initiative, death saves, free dice. Buttons show what they roll ("Damage 1d8+3 piercing").
 - **Targeting** like FGU: tap creatures in the combat tracker, or drag an action onto one.
 - **Advantage, disadvantage and +2/+5/-2/-5** for the next roll (5E).
@@ -98,7 +98,14 @@ The full player and GM guide is [deploy/README.md](deploy/README.md). It's also 
 |---|---|---|
 | D&D 5E | Full | Weapons, spells (cast with slot choice), features, NPC companions, ADV/DIS and modifier buttons, Requested Rolls |
 | Starfinder (SFRPG) | Full | Weapons, spells, skills, saves, stamina/resolve |
-| Traveller (MGT2) | Full | Weapons from inventory, misc actions, skills, characteristics |
+| Traveller (MGT2) | Full | Weapons from inventory, misc actions, skills, characteristics; damage popup follows END/STR/DEX |
+| Savage Worlds (SWADE) | Included, not fully tested | Attributes, skills, Run, weapons, powers, allies; combat tracker with action cards; wounds and fatigue popup |
+| Pathfinder 2E | Included, not fully tested | Strikes with the multiple attack penalty, activities, spells, skills, recovery checks |
+| D&D 3.5E / Pathfinder 1E | Included, not fully tested | Iterative attacks and full attack, spells, skills, saves, CMB/CMD |
+| Daggerheart | Included, not fully tested | Trait and reaction rolls (Hope/Fear dice), equipped weapons, domain card loadout, features; HP and Stress popup |
+| AD&D 2E | Included, not fully tested | THAC0, weapons, spells, ability checks, saves, non-weapon proficiencies |
+| Old School Essentials | Included, not fully tested | Roll-under checks, saves, skills; weapons and spells |
+| Cypher System, Numenera, The Strange | Included, not fully tested | Stat, defense and skill rolls (with Effort costs), attacks, abilities, recovery; pool popup |
 | Any other CoreRPG ruleset | Generic | Finds weapons, powers, spells, abilities, saves and skills by itself; "All data" tab for everything else |
 
 Sheets are JSON layout packs in [layouts/](layouts/). A new ruleset needs no app rebuild; see [docs/layout-packs.md](docs/layout-packs.md).

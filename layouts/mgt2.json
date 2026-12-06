@@ -1,7 +1,7 @@
 {
   "id": "mgt2",
   "name": "Traveller (Mongoose 2E)",
-  "version": 1,
+  "version": 2,
   "rulesets": [
     "MGT2"
   ],
@@ -19,19 +19,22 @@
     "stats": [
       {
         "label": "STR",
-        "path": "woundtrack.str"
+        "path": "woundtrack.str",
+        "max": "attributes.strength"
       },
       {
         "label": "DEX",
-        "path": "woundtrack.dex"
+        "path": "woundtrack.dex",
+        "max": "attributes.dexterity"
       },
       {
         "label": "END",
-        "path": "woundtrack.end"
+        "path": "woundtrack.end",
+        "max": "attributes.endurance"
       },
       {
         "label": "Armour",
-        "path": "armour_protection"
+        "path": "armour_rating"
       },
       {
         "label": "Rads",
@@ -39,6 +42,23 @@
       }
     ]
   },
+  "health": [
+    {
+      "label": "END",
+      "current": "woundtrack.end",
+      "max": "attributes.endurance"
+    },
+    {
+      "label": "STR",
+      "current": "woundtrack.str",
+      "max": "attributes.strength"
+    },
+    {
+      "label": "DEX",
+      "current": "woundtrack.dex",
+      "max": "attributes.dexterity"
+    }
+  ],
   "tabs": [
     {
       "id": "actions",

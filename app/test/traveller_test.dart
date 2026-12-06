@@ -9,6 +9,7 @@ Map<String, dynamic> traveller() => {
       'attributes': {
         'strength': ['number', 7], 'str_mod': ['number', 0],
         'dexterity': ['number', 9], 'dex_mod': ['number', 1],
+        'endurance': ['number', 8], 'end_mod': ['number', 0],
       },
       'woundtrack': {'str': ['number', 7], 'dex': ['number', 9], 'end': ['number', 6]},
       'skilllist': {
@@ -58,4 +59,30 @@ void main() {
       expect(lastCmd(sent), {'kind': 'check', 'stat': 'dexterity', 'type': 'perform', 'actor': ruven, 'targets': []});
     });
   }
+
+  testWidgets('Traveller damage to END/STR/DEX pops up without HP', (tester) async {
+    final (link, _) = await makeLink(pack: 'mgt2', tree: traveller(), ruleset: 'MGT2');
+    link.kinds = kinds;
+    await pumpHome(tester, link, const Size(1280, 900));
+    expect(find.text('6/8'), findsOneWidget);   // header END: current/max
+    Finder inOverlay(String t) =>
+        find.descendant(of: find.byKey(const ValueKey('roll-result')), matching: find.textContaining(t));
+
+    link.handleMessage({'t': 'patch', 'ops': [
+      {'op': 'set', 'path': '$ruven.woundtrack.end', 'v': ['number', 0]},
+      {'op': 'set', 'path': '$ruven.woundtrack.str', 'v': ['number', 5]},
+    ]});
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(inOverlay('Ruven damaged'), findsOneWidget);
+    expect(inOverlay('−8'), findsOneWidget);
+    expect(inOverlay('END 0/8 · STR 5/7 · DEX 9/9'), findsOneWidget);
+    expect(inOverlay('HP'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+
+    link.handleMessage({'t': 'patch', 'ops': [{'op': 'set', 'path': '$ruven.woundtrack.end', 'v': ['number', 4]}]});
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(inOverlay('Ruven healed'), findsOneWidget);
+    expect(inOverlay('+4'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+  });
 }

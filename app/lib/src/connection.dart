@@ -10,7 +10,7 @@ import 'settings.dart';
 import 'tree.dart';
 
 /// This app's version (same as pubspec.yaml; tools/check_version.py checks).
-const appVersion = '0.4.5';
+const appVersion = '0.4.8';
 
 /// True when version [a] is older than [b] ("0.1.9" < "0.2.0").
 bool isOlderVersion(String a, String b) {
@@ -168,14 +168,18 @@ class TokenImage {
 
 /// A character's hit points went up or down (healed or damaged).
 class HpChange {
-  HpChange(this.actor, this.delta, this.current, this.total, this.temp);
+  HpChange(this.actor, this.delta, this.current, this.total, this.temp, {this.summary});
   final String actor;
   final num delta;     // + healed, - damaged (temporary HP included)
   final num current;   // after the change: total - wounds
   final num total;
   final num temp;
+  /// Rulesets without hit points (Traveller): the health stats after the
+  /// change ("END 3/8 · STR 7/7 · DEX 9/9"), shown instead of an HP line.
+  final String? summary;
 
-  HpChange merge(HpChange later) => HpChange(actor, delta + later.delta, later.current, later.total, later.temp);
+  HpChange merge(HpChange later) =>
+      HpChange(actor, delta + later.delta, later.current, later.total, later.temp, summary: later.summary);
 }
 
 /// The connection to the TableLink Companion and everything it tells us.
@@ -282,6 +286,7 @@ class TableLink extends ChangeNotifier {
   final StreamController<HpChange> _hpChanges = StreamController.broadcast();
   Stream<HpChange> get hpChanges => _hpChanges.stream;
   final Map<String, ({num wounds, num temp})> _hpSeen = {};
+  final Map<String, List<num>> _healthSeen = {};
 
   /// Where an actor's HP lives: the layout pack's "hp" widget (or stat), so
   /// every ruleset with a pack works; CoreRPG's usual fields otherwise.
@@ -304,12 +309,74 @@ class TableLink extends ChangeNotifier {
     return find(p['header'], 0) ?? find(p, 0) ?? const {'total': 'hp.total', 'wounds': 'hp.wounds', 'temp': 'hp.temporary'};
   }
 
+  /// The pack's "health" stats for an actor, for rulesets where damage comes
+  /// off stats instead of hit points (Traveller: END, then STR and DEX).
+  /// Each is {label, current, max}; empty when the pack has none.
+  List<Map<String, dynamic>> healthSpecFor(String actor) {
+    var p = pack;
+    if (actor.startsWith('combattracker.')) {
+      p = (p['npc'] as Map<String, dynamic>?) ?? const {};
+    }
+    final h = p['health'];
+    if (h is! List) return const [];
+    return [
+      for (final s in h)
+        if (s is Map<String, dynamic> && (s['current'] is String || s['taken'] is String) && (s['max'] is String || s['max'] is num)) s,
+    ];
+  }
+
+  /// One health stat of a pack's `health` list, read from [tree]: how much is
+  /// left (higher is healthier), the most it can be, and its "x/max" text.
+  /// `current` is the amount left; `taken` is damage taken (Savage Worlds
+  /// wounds, stored as -1..-3; Starfinder's hp.wounds), shown as what's left,
+  /// or as the count itself with `count: true` ("Wounds 2/3").
+  static ({num left, num max, String text})? healthStat(Map<String, dynamic> s, Map<String, dynamic> tree) {
+    final m = s['max'];
+    final max = m is num ? m : (numAt(tree, '$m') ?? 0);
+    String n(num v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
+    if (s['taken'] is String) {
+      final taken = numAt(tree, '${s['taken']}')?.abs();
+      if (taken == null) return null;
+      final shown = s['count'] == true ? taken : max - taken;
+      return (left: max - taken, max: max, text: '${s['label']} ${n(shown)}/${n(max)}');
+    }
+    final current = numAt(tree, '${s['current']}');
+    if (current == null) return null;
+    return (left: current, max: max, text: '${s['label']} ${n(current)}/${n(max)}');
+  }
+
+  /// Like the HP check, for a pack's health stats: the change is the sum of
+  /// the stats' changes.
+  bool _checkHealth(String a, Map<String, dynamic> tree) {
+    final spec = healthSpecFor(a);
+    if (spec.isEmpty) return false;
+    final stats = [for (final s in spec) healthStat(s, tree)];
+    if (stats.any((v) => v == null)) return true;
+    final current = [for (final v in stats) v!.left];
+    final max = [for (final v in stats) v!.max];
+    final before = _healthSeen[a];
+    _healthSeen[a] = current;
+    if (before == null || before.length != current.length) return true;
+    num delta = 0;
+    for (var i = 0; i < current.length; i++) {
+      delta += current[i] - before[i];
+    }
+    if (delta != 0 && settings.hpPopups) {
+      final summary = [for (final v in stats) v!.text].join(' · ');
+      _hpChanges.add(HpChange(a, delta, current.fold<num>(0, (x, y) => x + y), max.fold<num>(0, (x, y) => x + y), 0,
+          summary: summary));
+    }
+    return true;
+  }
+
   /// Compares each actor's HP with what was last seen and reports changes.
   void _checkHp() {
     _hpSeen.removeWhere((k, _) => !actors.contains(k));
+    _healthSeen.removeWhere((k, _) => !actors.contains(k));
     for (final a in actors) {
       final tree = trees[a];
       if (tree is! Map<String, dynamic>) continue;
+      if (_checkHealth(a, tree)) continue;
       final spec = hpSpecFor(a);
       final wounds = numAt(tree, '${spec['wounds'] ?? ''}');
       if (wounds == null) continue;
