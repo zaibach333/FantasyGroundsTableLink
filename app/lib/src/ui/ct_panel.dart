@@ -115,7 +115,8 @@ class _CTRow extends StatelessWidget {
                 Container(width: 4, height: 40, color: factionColor),
                 SizedBox(
                   width: 36,
-                  child: Text(plain(entry['init'] as num?),
+                  // Savage Worlds: the action card ("K♠") instead of a number.
+                  child: Text(entry['initText'] is String ? '${entry['initText']}' : plain(entry['init'] as num?),
                       textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
                 ),
                 Padding(

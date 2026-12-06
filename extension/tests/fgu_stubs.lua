@@ -308,6 +308,15 @@ return function(encodeJSON, decodeJSON)
 	function AM.performAction(_, rActor, rRoll) AM.performMultiAction(nil, rActor, rRoll.sType, { rRoll }); end
 	function AM.roll(rSource, vTargets, rRoll)
 		table.insert(T.rolls, { rSource = rSource, vTargets = vTargets, rRoll = rRoll });
+		AM.resolveAction(rSource, vTargets, rRoll);
+	end
+	-- The dice landed. Rulesets with their own chat cards (SWADE) set
+	-- T.resultHandler: it builds and delivers the message itself.
+	function AM.resolveAction(rSource, rTarget, rRoll)
+		if T.resultHandler then
+			T.resultHandler(rSource, rTarget, rRoll);
+			return;
+		end
 		local msg = AM.createActionMessage(rSource, rRoll);
 		table.insert(T.messages, msg);
 	end

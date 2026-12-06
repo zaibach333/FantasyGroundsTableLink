@@ -27,7 +27,7 @@ All paths are relative to the character record, e.g. `hp.wounds` means `charshee
 | _(links)_ | list rows get a 📖 button for the record their `shortcut`/`link` points to (turn off with `row.libraryLink: false`); header `subtitle` fields link to `<path>link` (CoreRPG's `racelink`, `themelink`...) or to the field named by `link` | |
 | `powers` | spells and abilities grouped by `group`, one chip per action; with `uses`, tappable pips for limited-use powers | `path, group, name, level, summary, description, actions, actionOrder, actionKind, uses {groupsPath, groupName, casterType, groupUses, max, spent, period}` |
 | `abilities` | ability score cards; tap for a check, the save strip for a save | `items[{key,label}], score, bonus, save, saveProf, checkAction, saveAction` |
-| `stats` | labelled values | `items[{label, path, format, text, editable}]` |
+| `stats` | labelled values; with `action`, tap to roll; items without a stored value are hidden unless `always` | `items[{label, path, format, text, editable, action, always, negative}]` (`negative`: stored as a negative count, shown and edited as positive: SWADE wounds/fatigue) |
 | `hp` | HP with Damage / Heal / Temp / Max | `total, wounds, temp` |
 | `deathsaves` | 3 + 3 boxes and a Roll button | `success, fail, action` |
 | `slots` | spell slot pips | `path, groups[{label, pattern}], from, to, max, used` |
@@ -40,9 +40,18 @@ All paths are relative to the character record, e.g. `hp.wounds` means `charshee
 | `autoActions` | finds weapons, CoreRPG powers and 3.5E-style spells in any record | `only: weapons/powers/spells` |
 | `shapeshift` | Polymorphism extension: pick a form and Transform / Revert (hidden without the extension) | `title` |
 | `summon` | 5E summon stats on a companion, with "Fill from" its character | `title` |
+| `actionTree` | records grouped in nested lists, one chip per action (PF2 activities: `activityset.*.sections.*.activities.*.actions.*`); entries with no action are hidden unless `showAll` | `path, levels, groupName, partName, name, subtitle, actions, actionKind (default spell), actionOrder, groupOrder, showAll, title` |
 | `autoSkills` | finds abilities, saves (`saves.*.total`), initiative and skills (`name` or `label`) | `only: abilities/saves/init/skills` |
 
+List row `buttons` take `ifField`: the button only shows on entries where that field has a value (SWADE powers without damage get no Damage button). They also take `if`, a filter like the list's (`{field, min}`...): 3.5E shows the 2nd/3rd/4th iterative attack and Full attack only on weapons with that many attacks (`attacks`).
+
+An `attack` action takes `order`: which of the weapon's attacks to roll (PF2's multiple attack penalty, 3.5E iterative attacks; FGU's stored totals `attack1..3` / `attackview1..4`), or `"full"` for a 3.5E/PF1 full attack. Chips can show those totals with `#attack1`, `#attack2`...
+
 `list` takes `filter`: `{field, contains}` and/or `{field, min}` (or a list of them), e.g. Traveller weapons are inventory items whose `type` contains "weapon".
+
+`powers` also takes `filter` (like a list's), `groupDefault` (the group for entries without one), and `nested`: a sub-list whose entries have their own actions, shown under their parent (Daggerheart weapon and card features).
+
+`abilities` takes `saveLabel` for the save strip (Daggerheart's "Reaction"); leave out `score` to show only the bonus.
 
 `powers` also takes `cast: {slotsPath, patterns[]}`. Each power then gets a Cast/Use button that spends a slot; the player picks the level when several have slots left.
 
@@ -52,7 +61,11 @@ A pack can include an `npc` layout (`header` + `tabs`). It's used for companions
 
 Only buttons for action kinds FGU reports as supported (`status.kinds`) are shown by the auto widgets.
 
-Header `stats` entries take `label, path, format ("signed")` and an optional `action`. An entry with `type: "hp"` takes `total, wounds, temp` instead of `path`.
+Header `stats` entries take `label, path, format ("signed")` and an optional `action`. An entry with `type: "hp"` takes `total, wounds, temp` instead of `path`. An entry with `max` (a path) shows `current/max`, e.g. Traveller's `END 3/8`.
+
+The "healed / damaged" popup follows the `hp` entry. Rulesets where damage comes off stats instead of hit points can give a top-level `health` list (`[{label, current, max}]`, also allowed in `npc`): the popup then shows the sum of their changes and each stat's `current/max`, with no mention of HP. Traveller uses END, STR and DEX.
+
+A health stat gives either `current` (the amount left) or `taken` (damage taken; its size is used, so Savage Worlds' negative wounds work). `taken` stats show what's left (`max - taken`), or the count itself with `count: true`. `max` is a path or a number. Savage Worlds: `{"label": "Wounds", "taken": "main.wounds", "max": 3, "count": true}` shows "Wounds 2/3"; Starfinder: stamina (`sp.current`) then `{"label": "HP", "taken": "hp.wounds", "max": "hp.total"}`.
 
 Icons: `swords, target, burst, skills, person, backpack, star, notes, dice, magic, heal, effect, shield`.
 

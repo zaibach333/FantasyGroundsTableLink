@@ -407,6 +407,120 @@ class AutoActionsWidget extends StatelessWidget {
   }
 }
 
+/// Entries nested in groups, each with a chip per roll it has: Pathfinder 2E's
+/// activities (activityset.* > sections.* > activities.* > actions.*). Every
+/// group under `path` is a section titled by `groupName`; each list under it
+/// named by `levels` (all but the last) is a collapsible part titled by
+/// `partName`; the last level holds the entries. Entries without actions are
+/// left out unless `showAll`.
+class ActionTreeWidget extends StatelessWidget {
+  const ActionTreeWidget({super.key, required this.ctx, required this.spec});
+  final SheetCtx ctx;
+  final Map<String, dynamic> spec;
+
+  @override
+  Widget build(BuildContext context) {
+    final link = ctx.link;
+    final kind = '${spec['actionKind'] ?? 'spell'}';
+    if (!link.supports(kind)) return const SizedBox.shrink();
+    final levels = [for (final l in (spec['levels'] as List? ?? const [])) '$l'];
+    if (levels.isEmpty) return const SizedBox.shrink();
+    final groupName = '${spec['groupName'] ?? 'label'}';
+    final partName = '${spec['partName'] ?? 'label'}';
+    final nameKey = '${spec['name'] ?? 'name'}';
+    final actionsKey = '${spec['actions'] ?? 'actions'}';
+    final orderKey = '${spec['actionOrder'] ?? 'order'}';
+    final showAll = spec['showAll'] == true;
+    final root = '${spec['path']}';
+
+    List<MapEntry<String, dynamic>> sorted(Object? node, String by) {
+      final l = childrenOf(node).entries.where((e) => e.value is Map).toList();
+      l.sort((a, b) {
+        final c = textAt(a.value, by).compareTo(textAt(b.value, by));
+        return c != 0 ? c : a.key.compareTo(b.key);
+      });
+      return l;
+    }
+
+    Widget entry(String rel, Object? node) {
+      final name = textAt(node, nameKey);
+      final actions = sorted(getNode(node, actionsKey), orderKey);
+      final sub = spec['subtitle'] != null ? textAt(node, '${spec['subtitle']}') : '';
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+          if (sub.isNotEmpty) Text(sub, style: Theme.of(context).textTheme.bodySmall),
+          if (actions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final a in actions)
+                  ActionChipButton(
+                    link: link,
+                    actor: ctx.actor,
+                    action: {'kind': kind, 'node': ctx.abs('$rel.$actionsKey.${a.key}')},
+                    label: '$name: ${capitalize(textAt(a.value, 'type'))}',
+                    text: AutoActionsWidget._actionText(a.value),
+                  ),
+              ]),
+            ),
+        ]),
+      );
+    }
+
+    // Walks the remaining levels below a part, collecting its entries.
+    void collect(String rel, Object? node, int depth, List<Widget> out) {
+      final listKey = levels[depth];
+      for (final e in sorted(getNode(node, listKey), nameKey)) {
+        final childRel = '$rel.$listKey.${e.key}';
+        if (depth == levels.length - 1) {
+          if (showAll || childrenOf(getNode(e.value, actionsKey)).isNotEmpty) out.add(entry(childRel, e.value));
+        } else {
+          collect(childRel, e.value, depth + 1, out);
+        }
+      }
+    }
+
+    final sections = <Widget>[];
+    for (final g in sorted(ctx.node(root), spec['groupOrder'] as String? ?? 'order')) {
+      final gRel = '$root.${g.key}';
+      final parts = <Widget>[];
+      if (levels.length == 1) {
+        final rows = <Widget>[];
+        collect(gRel, g.value, 0, rows);
+        parts.addAll(rows);
+      } else {
+        for (final part in sorted(getNode(g.value, levels.first), partName)) {
+          final rows = <Widget>[];
+          collect('$gRel.${levels.first}.${part.key}', part.value, 1, rows);
+          if (rows.isEmpty) continue;
+          parts.add(ExpansionTile(
+            title: Text(textAt(part.value, partName)),
+            subtitle: Text('${rows.length}'),
+            childrenPadding: EdgeInsets.zero,
+            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [for (var i = 0; i < rows.length; i++) ...[if (i > 0) const Divider(height: 1), rows[i]]],
+          ));
+        }
+      }
+      if (parts.isEmpty) continue;
+      sections.add(Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Section(
+          title: textAt(g.value, groupName),
+          child: Card(margin: EdgeInsets.zero, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: parts)),
+        ),
+      ));
+    }
+    if (sections.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (spec['title'] != null) Section(title: '${spec['title']}', child: const SizedBox.shrink()),
+      ...sections,
+    ]);
+  }
+}
+
 /// Ability checks, saves, skills and initiative for any CoreRPG-family record.
 class AutoSkillsWidget extends StatelessWidget {
   const AutoSkillsWidget({super.key, required this.ctx, required this.spec});

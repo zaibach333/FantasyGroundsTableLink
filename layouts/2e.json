@@ -1,0 +1,447 @@
+{
+  "id": "2e",
+  "name": "AD&D 2E",
+  "version": 1,
+  "rulesets": [
+    "2E"
+  ],
+  "header": {
+    "name": "name",
+    "token": "token",
+    "subtitle": [
+      {
+        "path": "race"
+      },
+      {
+        "path": "classes",
+        "list": "name",
+        "suffix": "level"
+      }
+    ],
+    "stats": [
+      {
+        "label": "HP",
+        "type": "hp",
+        "total": "hp.total",
+        "wounds": "hp.wounds"
+      },
+      {
+        "label": "AC",
+        "path": "defenses.ac.total"
+      },
+      {
+        "label": "THAC0",
+        "path": "combat.thaco.score"
+      },
+      {
+        "label": "Init",
+        "path": "initiative.total",
+        "format": "signed",
+        "action": {
+          "kind": "init"
+        }
+      }
+    ]
+  },
+  "tabs": [
+    {
+      "id": "actions",
+      "title": "Actions",
+      "icon": "swords",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Weapons",
+          "path": "weaponlist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "properties",
+            "buttons": [
+              {
+                "label": "Attack",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}"
+                },
+                "drag": true
+              },
+              {
+                "label": "Damage",
+                "icon": "burst",
+                "action": {
+                  "kind": "damage",
+                  "node": "{node}"
+                },
+                "drag": true
+              }
+            ],
+            "counter": {
+              "label": "Ammo",
+              "used": "ammo",
+              "max": "maxammo",
+              "hideIfMaxZero": true
+            },
+            "details": true
+          }
+        },
+        {
+          "type": "powers",
+          "title": "Spells & Abilities",
+          "path": "powers",
+          "group": "group",
+          "name": "name",
+          "level": "level",
+          "summary": "shortdescription",
+          "description": "description",
+          "actions": "actions",
+          "actionOrder": "order",
+          "actionKind": "power"
+        }
+      ]
+    },
+    {
+      "id": "main",
+      "title": "Main",
+      "icon": "person",
+      "widgets": [
+        {
+          "type": "stats",
+          "title": "Abilities",
+          "items": [
+            {
+              "label": "Strength",
+              "path": "abilities.strength.score",
+              "action": {
+                "kind": "check",
+                "stat": "strength"
+              }
+            },
+            {
+              "label": "Dexterity",
+              "path": "abilities.dexterity.score",
+              "action": {
+                "kind": "check",
+                "stat": "dexterity"
+              }
+            },
+            {
+              "label": "Constitution",
+              "path": "abilities.constitution.score",
+              "action": {
+                "kind": "check",
+                "stat": "constitution"
+              }
+            },
+            {
+              "label": "Intelligence",
+              "path": "abilities.intelligence.score",
+              "action": {
+                "kind": "check",
+                "stat": "intelligence"
+              }
+            },
+            {
+              "label": "Wisdom",
+              "path": "abilities.wisdom.score",
+              "action": {
+                "kind": "check",
+                "stat": "wisdom"
+              }
+            },
+            {
+              "label": "Charisma",
+              "path": "abilities.charisma.score",
+              "action": {
+                "kind": "check",
+                "stat": "charisma"
+              }
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Saving throws",
+          "items": [
+            {
+              "label": "Paralyzation / Poison / Death",
+              "path": "saves.paralyzation.score",
+              "action": {
+                "kind": "save",
+                "stat": "paralyzation"
+              }
+            },
+            {
+              "label": "Rod / Staff / Wand",
+              "path": "saves.rod.score",
+              "action": {
+                "kind": "save",
+                "stat": "rod"
+              }
+            },
+            {
+              "label": "Petrification / Polymorph",
+              "path": "saves.petrification.score",
+              "action": {
+                "kind": "save",
+                "stat": "petrification"
+              }
+            },
+            {
+              "label": "Breath weapon",
+              "path": "saves.breath.score",
+              "action": {
+                "kind": "save",
+                "stat": "breath"
+              }
+            },
+            {
+              "label": "Spell",
+              "path": "saves.spell.score",
+              "action": {
+                "kind": "save",
+                "stat": "spell"
+              }
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Character",
+          "items": [
+            {
+              "label": "XP",
+              "path": "exp",
+              "editable": true
+            },
+            {
+              "label": "Alignment",
+              "path": "alignment",
+              "text": true
+            },
+            {
+              "label": "Movement",
+              "path": "speed.total"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "title": "Proficiencies",
+          "path": "proficiencylist",
+          "sort": "name",
+          "compact": true,
+          "row": {
+            "title": "name"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Languages",
+          "path": "languagelist",
+          "sort": "name",
+          "compact": true,
+          "row": {
+            "title": "name"
+          }
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "title": "Skills",
+      "icon": "skills",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Non-weapon proficiencies",
+          "path": "skilllist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "stat",
+            "value": "total",
+            "tap": {
+              "kind": "skill",
+              "node": "{node}"
+            },
+            "drag": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "inventory",
+      "title": "Inventory",
+      "icon": "backpack",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Coins",
+          "path": "coins",
+          "compact": true,
+          "row": {
+            "title": "name",
+            "value": "amount",
+            "valueEditable": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Equipment",
+          "path": "inventorylist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "type",
+            "value": "count",
+            "valueEditable": true,
+            "carried": "carried",
+            "details": true
+          }
+        },
+        {
+          "type": "loot",
+          "title": "Party loot"
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "title": "Notes",
+      "icon": "notes",
+      "widgets": [
+        {
+          "type": "field",
+          "title": "Notes",
+          "path": "notes",
+          "multiline": true,
+          "editable": true
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "title": "All data",
+      "icon": "star",
+      "widgets": [
+        {
+          "type": "tree"
+        }
+      ]
+    },
+    {
+      "id": "dice",
+      "title": "Dice",
+      "icon": "dice",
+      "widgets": [
+        {
+          "type": "dice"
+        }
+      ]
+    }
+  ],
+  "npc": {
+    "name": "Creature",
+    "header": {
+      "name": "name",
+      "token": "token",
+      "subtitle": [
+        {
+          "path": "type"
+        }
+      ],
+      "stats": [
+        {
+          "label": "HP",
+          "type": "hp",
+          "total": "hptotal",
+          "wounds": "wounds",
+          "temp": "hptemp"
+        }
+      ]
+    },
+    "tabs": [
+      {
+        "id": "actions",
+        "title": "Actions",
+        "icon": "swords",
+        "widgets": [
+          {
+            "type": "npcpowers",
+            "lists": [
+              {
+                "title": "Traits",
+                "path": "traits"
+              },
+              {
+                "title": "Actions",
+                "path": "actions"
+              },
+              {
+                "title": "Bonus actions",
+                "path": "bonusactions"
+              },
+              {
+                "title": "Reactions",
+                "path": "reactions"
+              },
+              {
+                "title": "Legendary actions",
+                "path": "legendaryactions"
+              },
+              {
+                "title": "Lair actions",
+                "path": "lairactions"
+              },
+              {
+                "title": "Innate spells",
+                "path": "innatespells"
+              },
+              {
+                "title": "Spells",
+                "path": "spells"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "skills",
+        "title": "Skills",
+        "icon": "skills",
+        "widgets": [
+          {
+            "type": "autoSkills"
+          },
+          {
+            "type": "skillstring",
+            "title": "Skills",
+            "path": "skills"
+          }
+        ]
+      },
+      {
+        "id": "data",
+        "title": "All data",
+        "icon": "star",
+        "widgets": [
+          {
+            "type": "tree"
+          }
+        ]
+      },
+      {
+        "id": "dice",
+        "title": "Dice",
+        "icon": "dice",
+        "widgets": [
+          {
+            "type": "dice"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,589 @@
+{
+  "id": "swade",
+  "name": "Savage Worlds (SWADE)",
+  "version": 2,
+  "rulesets": [
+    "SavageWorlds",
+    "SWADE"
+  ],
+  "header": {
+    "name": "name",
+    "token": "token",
+    "subtitle": [
+      {
+        "path": "race"
+      }
+    ],
+    "stats": [
+      {
+        "label": "Pace",
+        "path": "pace",
+        "action": {
+          "kind": "check",
+          "stat": "run"
+        }
+      },
+      {
+        "label": "Parry",
+        "path": "parry"
+      },
+      {
+        "label": "Toughness",
+        "path": "toughness"
+      },
+      {
+        "label": "Armor",
+        "path": "armor"
+      },
+      {
+        "label": "Bennies",
+        "path": "main.bennies"
+      }
+    ]
+  },
+  "tabs": [
+    {
+      "id": "traits",
+      "title": "Traits",
+      "icon": "skills",
+      "widgets": [
+        {
+          "type": "stats",
+          "title": "Condition",
+          "items": [
+            {
+              "label": "Bennies",
+              "path": "main.bennies",
+              "editable": true
+            },
+            {
+              "label": "Wounds",
+              "path": "main.wounds",
+              "editable": true,
+              "negative": true
+            },
+            {
+              "label": "Fatigue",
+              "path": "main.fatigue",
+              "editable": true,
+              "negative": true
+            },
+            {
+              "label": "Shaken",
+              "path": "shaken",
+              "editable": true
+            },
+            {
+              "label": "Conviction",
+              "path": "conviction",
+              "editable": true
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Attributes",
+          "items": [
+            {
+              "label": "Agility",
+              "path": "agility",
+              "text": true,
+              "action": {
+                "kind": "check",
+                "stat": "agility"
+              }
+            },
+            {
+              "label": "Smarts",
+              "path": "smarts",
+              "text": true,
+              "action": {
+                "kind": "check",
+                "stat": "smarts"
+              }
+            },
+            {
+              "label": "Spirit",
+              "path": "spirit",
+              "text": true,
+              "action": {
+                "kind": "check",
+                "stat": "spirit"
+              }
+            },
+            {
+              "label": "Strength",
+              "path": "strength",
+              "text": true,
+              "action": {
+                "kind": "check",
+                "stat": "strength"
+              }
+            },
+            {
+              "label": "Vigor",
+              "path": "vigor",
+              "text": true,
+              "action": {
+                "kind": "check",
+                "stat": "vigor"
+              }
+            },
+            {
+              "label": "Run",
+              "path": "rundie",
+              "text": true,
+              "action": {
+                "kind": "check",
+                "stat": "run"
+              }
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "title": "Skills",
+          "path": "skills",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "skill",
+            "tap": {
+              "kind": "skill",
+              "node": "{node}"
+            },
+            "drag": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "combat",
+      "title": "Combat",
+      "icon": "swords",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Weapons",
+          "path": "weaponlist",
+          "sort": "name",
+          "filter": {
+            "field": "carried",
+            "min": 1
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "damage",
+            "description": "notes",
+            "details": true,
+            "buttons": [
+              {
+                "label": "Attack",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}"
+                },
+                "drag": true
+              },
+              {
+                "label": "Damage",
+                "icon": "burst",
+                "action": {
+                  "kind": "damage",
+                  "node": "{node}"
+                },
+                "drag": true,
+                "ifField": "damage"
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Armor",
+          "path": "armorlist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "areaprotected",
+            "value": "protection",
+            "carried": "carried"
+          }
+        }
+      ]
+    },
+    {
+      "id": "powers",
+      "title": "Powers",
+      "icon": "magic",
+      "widgets": [
+        {
+          "type": "stats",
+          "title": "Power points",
+          "items": [
+            {
+              "label": "Max",
+              "path": "main.powerpointsmax"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "title": "Powers",
+          "path": "powerlist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "range",
+            "description": "effect",
+            "details": true,
+            "buttons": [
+              {
+                "label": "Cast",
+                "icon": "magic",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}"
+                },
+                "drag": true
+              },
+              {
+                "label": "Damage",
+                "icon": "burst",
+                "action": {
+                  "kind": "damage",
+                  "node": "{node}"
+                },
+                "drag": true,
+                "ifField": "damage"
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Edges",
+          "path": "edges",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "description": "text"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Hindrances",
+          "path": "hindrances",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "description": "text"
+          }
+        }
+      ]
+    },
+    {
+      "id": "inventory",
+      "title": "Inventory",
+      "icon": "backpack",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Money",
+          "path": "coins",
+          "compact": true,
+          "row": {
+            "title": "name",
+            "value": "amount",
+            "valueEditable": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Gear",
+          "path": "invlist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "value": "count",
+            "valueEditable": true,
+            "carried": "carried",
+            "details": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Weapons",
+          "path": "weaponlist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "value": "count",
+            "carried": "carried",
+            "details": true
+          }
+        },
+        {
+          "type": "loot",
+          "title": "Party loot"
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "title": "All data",
+      "icon": "star",
+      "widgets": [
+        {
+          "type": "tree"
+        }
+      ]
+    },
+    {
+      "id": "dice",
+      "title": "Dice",
+      "icon": "dice",
+      "widgets": [
+        {
+          "type": "dice"
+        }
+      ]
+    }
+  ],
+  "npc": {
+    "name": "Ally",
+    "header": {
+      "name": "name",
+      "token": "token",
+      "subtitle": [
+        {
+          "path": "type"
+        }
+      ],
+      "stats": [
+        {
+          "label": "Pace",
+          "path": "pace",
+          "action": {
+            "kind": "check",
+            "stat": "run"
+          }
+        },
+        {
+          "label": "Parry",
+          "path": "parry"
+        },
+        {
+          "label": "Toughness",
+          "path": "toughness"
+        }
+      ]
+    },
+    "tabs": [
+      {
+        "id": "traits",
+        "title": "Traits",
+        "icon": "skills",
+        "widgets": [
+          {
+            "type": "stats",
+            "title": "Condition",
+            "items": [
+              {
+                "label": "Wounds",
+                "path": "main.wounds",
+                "editable": true,
+                "negative": true
+              },
+              {
+                "label": "Fatigue",
+                "path": "main.fatigue",
+                "editable": true,
+                "negative": true
+              },
+              {
+                "label": "Shaken",
+                "path": "shaken",
+                "editable": true
+              }
+            ]
+          },
+          {
+            "type": "stats",
+            "title": "Attributes",
+            "items": [
+              {
+                "label": "Agility",
+                "path": "agility",
+                "text": true,
+                "action": {
+                  "kind": "check",
+                  "stat": "agility"
+                }
+              },
+              {
+                "label": "Smarts",
+                "path": "smarts",
+                "text": true,
+                "action": {
+                  "kind": "check",
+                  "stat": "smarts"
+                }
+              },
+              {
+                "label": "Spirit",
+                "path": "spirit",
+                "text": true,
+                "action": {
+                  "kind": "check",
+                  "stat": "spirit"
+                }
+              },
+              {
+                "label": "Strength",
+                "path": "strength",
+                "text": true,
+                "action": {
+                  "kind": "check",
+                  "stat": "strength"
+                }
+              },
+              {
+                "label": "Vigor",
+                "path": "vigor",
+                "text": true,
+                "action": {
+                  "kind": "check",
+                  "stat": "vigor"
+                }
+              },
+              {
+                "label": "Run",
+                "path": "rundie",
+                "text": true,
+                "action": {
+                  "kind": "check",
+                  "stat": "run"
+                }
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "title": "Skills",
+            "path": "skills",
+            "sort": "name",
+            "row": {
+              "title": "name",
+              "subtitle": "skill",
+              "tap": {
+                "kind": "skill",
+                "node": "{node}"
+              },
+              "drag": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "combat",
+        "title": "Combat",
+        "icon": "swords",
+        "widgets": [
+          {
+            "type": "list",
+            "title": "Weapons",
+            "path": "weaponlist",
+            "sort": "name",
+            "row": {
+              "title": "name",
+              "subtitle": "damage",
+              "description": "notes",
+              "details": true,
+              "buttons": [
+                {
+                  "label": "Attack",
+                  "icon": "target",
+                  "action": {
+                    "kind": "attack",
+                    "node": "{node}"
+                  },
+                  "drag": true
+                },
+                {
+                  "label": "Damage",
+                  "icon": "burst",
+                  "action": {
+                    "kind": "damage",
+                    "node": "{node}"
+                  },
+                  "drag": true,
+                  "ifField": "damage"
+                }
+              ]
+            }
+          },
+          {
+            "type": "list",
+            "title": "Special abilities",
+            "path": "special",
+            "sort": "name",
+            "row": {
+              "title": "name",
+              "description": "description"
+            }
+          }
+        ]
+      },
+      {
+        "id": "data",
+        "title": "All data",
+        "icon": "star",
+        "widgets": [
+          {
+            "type": "tree"
+          }
+        ]
+      },
+      {
+        "id": "dice",
+        "title": "Dice",
+        "icon": "dice",
+        "widgets": [
+          {
+            "type": "dice"
+          }
+        ]
+      }
+    ],
+    "health": [
+      {
+        "label": "Wounds",
+        "taken": "main.wounds",
+        "max": 3,
+        "count": true
+      },
+      {
+        "label": "Fatigue",
+        "taken": "main.fatigue",
+        "max": 2,
+        "count": true
+      }
+    ]
+  },
+  "health": [
+    {
+      "label": "Wounds",
+      "taken": "main.wounds",
+      "max": 3,
+      "count": true
+    },
+    {
+      "label": "Fatigue",
+      "taken": "main.fatigue",
+      "max": 2,
+      "count": true
+    }
+  ]
+}

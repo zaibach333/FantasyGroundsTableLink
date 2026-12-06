@@ -241,3 +241,86 @@ def test_websocket_round_trip(tmp_path):
             server.cancel()
 
     asyncio.run(go())
+
+
+def test_savage_worlds_ct_groups_cards_and_wounds():
+    """Savage Worlds: combatants in groups, ordered by the group's action card;
+    wounds/fatigue instead of hit points, counted only for friends."""
+    s = Store()
+    g = "combattracker.combatantgroups"
+    s.put(g, {
+        "id-00001": {
+            "initiative": {"value": ["string", "king"], "suit": ["string", "spades"]},
+            "combatants": {"id-00001": {
+                "name": ["string", "Test"], "friendfoe": ["string", "friend"], "shaken": ["number", 1],
+                "main": {"wounds": ["number", -2], "fatigue": ["number", 1]},
+                "link": ["windowreference", ["charsheet", RUVEN]], "tokenvis": ["number", 0],
+                "targets": {"id-1": {"noderef": ["string", f"{g}.id-00002.combatants.id-00001"]}},
+            }},
+        },
+        "id-00002": {
+            "initiative": {"value": ["string", "joker"], "colour": ["string", "Red"]},
+            "combatants": {"id-00001": {
+                "name": ["string", "Bear"], "friendfoe": ["string", "foe"], "main": {"wounds": ["number", 1]},
+            }},
+        },
+        "id-00003": {
+            "initiative": {"value": ["string", "king"], "suit": ["string", "hearts"]},
+            "combatants": {"id-00001": {"name": ["string", "Wolf"], "friendfoe": ["string", "friend"]}},
+        },
+    })
+    view = ct_view(s)
+    assert [(e["name"], e.get("initText")) for e in view["entries"]] == [
+        ("Bear", "Joker"), ("Test", "K♠"), ("Wolf", "K♥")]
+    bear, test, wolf = view["entries"]
+    assert bear["status"] == "Wounded" and "hp" not in bear
+    assert test["status"] == "Shaken · 2 wounds · 1 fatigue"
+    assert test["pc"] and test["path"] == f"{g}.id-00001.combatants.id-00001"
+    assert test["targets"] == [bear["path"]]
+    assert "hp" not in test   # no hit points in Savage Worlds
+    # Incapacitated is stored as "inc" (seen in a real campaign).
+    s.put(f"{g}.id-00002.combatants.id-00001.inc", ["number", 1])
+    assert ct_view(s)["entries"][0]["status"] == "Incapacitated · Wounded"
+
+
+def test_ct_without_hit_points_shows_the_status():
+    """Traveller's CT entry has no hit points: no empty HP, the condition shows."""
+    s = Store()
+    s.put("combattracker.list.id-00001", {
+        "name": ["string", "Atlas"], "friendfoe": ["string", "friend"], "status": ["string", "Light"],
+        "link": ["windowreference", ["charsheet", RUVEN]]})
+    e = ct_view(s)["entries"][0]
+    assert "hp" not in e and e["status"] == "Light"
+
+
+def test_savage_worlds_companion_can_be_claimed(rig):
+    g = "combattracker.combatantgroups.id-00009.combatants.id-00001"
+    rig.hub.store.put(g, {"name": ["string", "Wolf"], "friendfoe": ["string", "friend"],
+                          "link": ["windowreference", ["npc", ""]]})
+    assert rig.hub.claimable(g)
+    assert g in [c["path"] for c in rig.hub.characters()["companions"]]
+
+
+def test_pf2_ct_hit_points_and_ac():
+    """Pathfinder 2E: total hit points in "hp", the final AC in "ac_final"."""
+    s = Store()
+    s.put("combattracker.list.id-00001", {
+        "name": ["string", "Flanders"], "friendfoe": ["string", "friend"], "hp": ["number", 13],
+        "wounds": ["number", 4], "ac": ["number", 15], "ac_final": ["number", 17],
+        "link": ["windowreference", ["charsheet", RUVEN]]})
+    e = ct_view(s)["entries"][0]
+    assert e["hp"]["total"] == 13 and e["hp"]["wounds"] == 4
+    assert e["ac"] == 17
+    assert e["status"] == "Moderate"
+
+
+def test_daggerheart_ct_nested_hit_points():
+    """Daggerheart nests the CT's hit points: hp.total, hp.wounds."""
+    s = Store()
+    s.put("combattracker.list.id-00001", {
+        "name": ["string", "Rowan"], "friendfoe": ["string", "friend"],
+        "hp": {"total": ["number", 6], "wounds": ["number", 2]},
+        "stress": {"total": ["number", 6], "wounds": ["number", 1]},
+        "link": ["windowreference", ["charsheet", RUVEN]]})
+    e = ct_view(s)["entries"][0]
+    assert e["hp"]["total"] == 6 and e["hp"]["wounds"] == 2

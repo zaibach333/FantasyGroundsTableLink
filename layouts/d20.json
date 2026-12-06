@@ -1,0 +1,473 @@
+{
+  "id": "d20",
+  "name": "D&D 3.5E / Pathfinder 1E",
+  "version": 1,
+  "rulesets": [
+    "3.5E",
+    "PFRPG"
+  ],
+  "header": {
+    "name": "name",
+    "token": "token",
+    "subtitle": [
+      {
+        "path": "race"
+      },
+      {
+        "path": "classes",
+        "list": "name",
+        "suffix": "level"
+      }
+    ],
+    "stats": [
+      {
+        "label": "HP",
+        "type": "hp",
+        "total": "hp.total",
+        "wounds": "hp.wounds",
+        "temp": "hp.temporary"
+      },
+      {
+        "label": "AC",
+        "path": "ac.totals.general"
+      },
+      {
+        "label": "Touch",
+        "path": "ac.totals.touch"
+      },
+      {
+        "label": "Flat",
+        "path": "ac.totals.flatfooted"
+      },
+      {
+        "label": "Init",
+        "path": "initiative.total",
+        "format": "signed",
+        "action": {
+          "kind": "init"
+        }
+      },
+      {
+        "label": "Speed",
+        "path": "speed.final"
+      }
+    ]
+  },
+  "tabs": [
+    {
+      "id": "actions",
+      "title": "Actions",
+      "icon": "swords",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Weapons",
+          "path": "weaponlist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "properties",
+            "buttons": [
+              {
+                "label": "Attack",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}",
+                  "order": 1
+                },
+                "drag": true
+              },
+              {
+                "label": "2nd",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}",
+                  "order": 2
+                },
+                "drag": true,
+                "if": {
+                  "field": "attacks",
+                  "min": 2
+                }
+              },
+              {
+                "label": "3rd",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}",
+                  "order": 3
+                },
+                "drag": true,
+                "if": {
+                  "field": "attacks",
+                  "min": 3
+                }
+              },
+              {
+                "label": "4th",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}",
+                  "order": 4
+                },
+                "drag": true,
+                "if": {
+                  "field": "attacks",
+                  "min": 4
+                }
+              },
+              {
+                "label": "Full attack",
+                "icon": "swords",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}",
+                  "order": "full"
+                },
+                "drag": true,
+                "if": {
+                  "field": "attacks",
+                  "min": 2
+                }
+              },
+              {
+                "label": "Damage",
+                "icon": "burst",
+                "action": {
+                  "kind": "damage",
+                  "node": "{node}"
+                },
+                "drag": true
+              }
+            ],
+            "counter": {
+              "label": "Ammo",
+              "used": "ammo",
+              "max": "maxammo",
+              "hideIfMaxZero": true
+            },
+            "details": true
+          }
+        },
+        {
+          "type": "autoActions",
+          "only": "spells"
+        },
+        {
+          "type": "autoActions",
+          "only": "powers"
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "title": "Skills",
+      "icon": "skills",
+      "widgets": [
+        {
+          "type": "autoSkills"
+        }
+      ]
+    },
+    {
+      "id": "main",
+      "title": "Main",
+      "icon": "person",
+      "widgets": [
+        {
+          "type": "stats",
+          "title": "Combat",
+          "items": [
+            {
+              "label": "BAB",
+              "path": "attackbonus.base",
+              "format": "signed"
+            },
+            {
+              "label": "Melee",
+              "path": "attackbonus.melee.total",
+              "format": "signed"
+            },
+            {
+              "label": "Ranged",
+              "path": "attackbonus.ranged.total",
+              "format": "signed"
+            },
+            {
+              "label": "Grapple / CMB",
+              "path": "attackbonus.grapple.total",
+              "format": "signed"
+            },
+            {
+              "label": "CMD",
+              "path": "ac.totals.cmd"
+            },
+            {
+              "label": "SR",
+              "path": "defenses.sr.total"
+            },
+            {
+              "label": "Nonlethal",
+              "path": "hp.nonlethal",
+              "editable": true
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Character",
+          "items": [
+            {
+              "label": "Level",
+              "path": "level"
+            },
+            {
+              "label": "XP",
+              "path": "exp",
+              "editable": true
+            },
+            {
+              "label": "Size",
+              "path": "size",
+              "text": true
+            },
+            {
+              "label": "Senses",
+              "path": "senses",
+              "text": true
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "title": "Feats",
+          "path": "featlist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "type",
+            "details": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Special abilities",
+          "path": "specialabilitylist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "source",
+            "details": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Racial traits",
+          "path": "traitlist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "source",
+            "details": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Proficiencies",
+          "path": "proficiencylist",
+          "compact": true,
+          "row": {
+            "title": "name"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Languages",
+          "path": "languagelist",
+          "sort": "name",
+          "compact": true,
+          "row": {
+            "title": "name"
+          }
+        }
+      ]
+    },
+    {
+      "id": "inventory",
+      "title": "Inventory",
+      "icon": "backpack",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Coins",
+          "path": "coins",
+          "compact": true,
+          "row": {
+            "title": "name",
+            "value": "amount",
+            "valueEditable": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Equipment",
+          "path": "inventorylist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "type",
+            "value": "count",
+            "valueEditable": true,
+            "carried": "carried",
+            "description": "description",
+            "details": true
+          }
+        },
+        {
+          "type": "loot",
+          "title": "Party loot"
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "title": "Notes",
+      "icon": "notes",
+      "widgets": [
+        {
+          "type": "field",
+          "title": "Notes",
+          "path": "notes",
+          "multiline": true,
+          "editable": true
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "title": "All data",
+      "icon": "star",
+      "widgets": [
+        {
+          "type": "tree"
+        }
+      ]
+    },
+    {
+      "id": "dice",
+      "title": "Dice",
+      "icon": "dice",
+      "widgets": [
+        {
+          "type": "dice"
+        }
+      ]
+    }
+  ],
+  "npc": {
+    "name": "Creature",
+    "header": {
+      "name": "name",
+      "token": "token",
+      "subtitle": [
+        {
+          "path": "type"
+        }
+      ],
+      "stats": [
+        {
+          "label": "HP",
+          "type": "hp",
+          "total": "hptotal",
+          "wounds": "wounds",
+          "temp": "hptemp"
+        }
+      ]
+    },
+    "tabs": [
+      {
+        "id": "actions",
+        "title": "Actions",
+        "icon": "swords",
+        "widgets": [
+          {
+            "type": "npcpowers",
+            "lists": [
+              {
+                "title": "Traits",
+                "path": "traits"
+              },
+              {
+                "title": "Actions",
+                "path": "actions"
+              },
+              {
+                "title": "Bonus actions",
+                "path": "bonusactions"
+              },
+              {
+                "title": "Reactions",
+                "path": "reactions"
+              },
+              {
+                "title": "Legendary actions",
+                "path": "legendaryactions"
+              },
+              {
+                "title": "Lair actions",
+                "path": "lairactions"
+              },
+              {
+                "title": "Innate spells",
+                "path": "innatespells"
+              },
+              {
+                "title": "Spells",
+                "path": "spells"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "skills",
+        "title": "Skills",
+        "icon": "skills",
+        "widgets": [
+          {
+            "type": "autoSkills"
+          },
+          {
+            "type": "skillstring",
+            "title": "Skills",
+            "path": "skills"
+          }
+        ]
+      },
+      {
+        "id": "data",
+        "title": "All data",
+        "icon": "star",
+        "widgets": [
+          {
+            "type": "tree"
+          }
+        ]
+      },
+      {
+        "id": "dice",
+        "title": "Dice",
+        "icon": "dice",
+        "widgets": [
+          {
+            "type": "dice"
+          }
+        ]
+      }
+    ]
+  }
+}

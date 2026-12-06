@@ -1,0 +1,450 @@
+{
+  "id": "daggerheart",
+  "name": "Daggerheart",
+  "version": 1,
+  "rulesets": [
+    "Daggerheart"
+  ],
+  "header": {
+    "name": "name",
+    "token": "token",
+    "subtitle": [
+      {
+        "path": "ancestry.name"
+      },
+      {
+        "path": "community.name"
+      },
+      {
+        "path": "class.name"
+      },
+      {
+        "path": "subclass.name"
+      }
+    ],
+    "stats": [
+      {
+        "label": "HP",
+        "type": "hp",
+        "total": "hp.total",
+        "wounds": "hp.wounds"
+      },
+      {
+        "label": "Stress",
+        "path": "stress.wounds",
+        "max": "stress.total"
+      },
+      {
+        "label": "Hope",
+        "path": "hope.value",
+        "max": "hope.total"
+      },
+      {
+        "label": "Evasion",
+        "path": "combat.evasion.total"
+      },
+      {
+        "label": "Armor",
+        "path": "combat.armor.wounds",
+        "max": "combat.armor.total"
+      },
+      {
+        "label": "Level",
+        "path": "level"
+      }
+    ]
+  },
+  "health": [
+    {
+      "label": "HP",
+      "taken": "hp.wounds",
+      "max": "hp.total"
+    },
+    {
+      "label": "Stress",
+      "taken": "stress.wounds",
+      "max": "stress.total",
+      "count": true
+    }
+  ],
+  "tabs": [
+    {
+      "id": "main",
+      "title": "Main",
+      "icon": "person",
+      "widgets": [
+        {
+          "type": "abilities",
+          "title": "Traits",
+          "items": [
+            {
+              "key": "agility",
+              "label": "Agility"
+            },
+            {
+              "key": "strength",
+              "label": "Strength"
+            },
+            {
+              "key": "finesse",
+              "label": "Finesse"
+            },
+            {
+              "key": "instinct",
+              "label": "Instinct"
+            },
+            {
+              "key": "presence",
+              "label": "Presence"
+            },
+            {
+              "key": "knowledge",
+              "label": "Knowledge"
+            }
+          ],
+          "bonus": "traits.{key}.total",
+          "save": "traits.{key}.total",
+          "saveLabel": "Reaction",
+          "checkAction": {
+            "kind": "check",
+            "stat": "{key}"
+          },
+          "saveAction": {
+            "kind": "check",
+            "stat": "{key}",
+            "reaction": true
+          }
+        },
+        {
+          "type": "stats",
+          "title": "Condition",
+          "items": [
+            {
+              "label": "HP marked",
+              "path": "hp.wounds",
+              "editable": true
+            },
+            {
+              "label": "Stress marked",
+              "path": "stress.wounds",
+              "editable": true
+            },
+            {
+              "label": "Hope",
+              "path": "hope.value",
+              "editable": true
+            },
+            {
+              "label": "Armor slots marked",
+              "path": "combat.armor.wounds",
+              "editable": true
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Damage thresholds",
+          "items": [
+            {
+              "label": "Major",
+              "path": "combat.thresholds.major.total"
+            },
+            {
+              "label": "Severe",
+              "path": "combat.thresholds.severe.total"
+            },
+            {
+              "label": "Proficiency",
+              "path": "proficiency.total"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "title": "Experiences",
+          "path": "experiences",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "value": "bonus",
+            "format": "signed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "weapons",
+      "title": "Weapons",
+      "icon": "swords",
+      "widgets": [
+        {
+          "type": "powers",
+          "title": "Equipped weapons",
+          "path": "inventorylist",
+          "name": "name",
+          "actions": "actions",
+          "actionOrder": "order",
+          "actionKind": "power",
+          "nested": "features",
+          "description": "text",
+          "summary": "none",
+          "group": "none",
+          "groupDefault": "Weapons",
+          "filter": [
+            {
+              "field": "type",
+              "contains": "weapon"
+            },
+            {
+              "field": "carried",
+              "min": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cards",
+      "title": "Cards",
+      "icon": "magic",
+      "widgets": [
+        {
+          "type": "powers",
+          "title": "Loadout",
+          "path": "cardlist",
+          "name": "name",
+          "actions": "actions",
+          "actionOrder": "order",
+          "actionKind": "power",
+          "nested": "features",
+          "description": "text",
+          "summary": "none",
+          "group": "domain",
+          "level": "level",
+          "filter": {
+            "field": "active",
+            "min": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "features",
+      "title": "Features",
+      "icon": "star",
+      "widgets": [
+        {
+          "type": "powers",
+          "title": "Features",
+          "path": "features",
+          "name": "name",
+          "actions": "actions",
+          "actionOrder": "order",
+          "actionKind": "power",
+          "nested": "features",
+          "description": "text",
+          "summary": "none",
+          "group": "type",
+          "groupDefault": "Features"
+        }
+      ]
+    },
+    {
+      "id": "inventory",
+      "title": "Inventory",
+      "icon": "backpack",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Gold",
+          "path": "coins",
+          "compact": true,
+          "row": {
+            "title": "name",
+            "value": "amount",
+            "valueEditable": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Equipment",
+          "path": "inventorylist",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "type",
+            "value": "count",
+            "valueEditable": true,
+            "carried": "carried",
+            "details": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Resources",
+          "path": "resources",
+          "sort": "name",
+          "compact": true,
+          "row": {
+            "title": "name",
+            "value": "amount",
+            "valueEditable": true
+          }
+        },
+        {
+          "type": "loot",
+          "title": "Party loot"
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "title": "Notes",
+      "icon": "notes",
+      "widgets": [
+        {
+          "type": "field",
+          "title": "Notes",
+          "path": "notes",
+          "multiline": true,
+          "editable": true
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "title": "All data",
+      "icon": "star",
+      "widgets": [
+        {
+          "type": "tree"
+        }
+      ]
+    },
+    {
+      "id": "dice",
+      "title": "Dice",
+      "icon": "dice",
+      "widgets": [
+        {
+          "type": "dice"
+        }
+      ]
+    }
+  ],
+  "npc": {
+    "name": "Creature",
+    "header": {
+      "name": "name",
+      "token": "token",
+      "subtitle": [
+        {
+          "path": "type"
+        }
+      ],
+      "stats": [
+        {
+          "label": "HP",
+          "type": "hp",
+          "total": "hptotal",
+          "wounds": "wounds",
+          "temp": "hptemp"
+        }
+      ]
+    },
+    "tabs": [
+      {
+        "id": "actions",
+        "title": "Actions",
+        "icon": "swords",
+        "widgets": [
+          {
+            "type": "npcpowers",
+            "lists": [
+              {
+                "title": "Traits",
+                "path": "traits"
+              },
+              {
+                "title": "Actions",
+                "path": "actions"
+              },
+              {
+                "title": "Bonus actions",
+                "path": "bonusactions"
+              },
+              {
+                "title": "Reactions",
+                "path": "reactions"
+              },
+              {
+                "title": "Legendary actions",
+                "path": "legendaryactions"
+              },
+              {
+                "title": "Lair actions",
+                "path": "lairactions"
+              },
+              {
+                "title": "Innate spells",
+                "path": "innatespells"
+              },
+              {
+                "title": "Spells",
+                "path": "spells"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "skills",
+        "title": "Skills",
+        "icon": "skills",
+        "widgets": [
+          {
+            "type": "autoSkills"
+          },
+          {
+            "type": "skillstring",
+            "title": "Skills",
+            "path": "skills"
+          }
+        ]
+      },
+      {
+        "id": "data",
+        "title": "All data",
+        "icon": "star",
+        "widgets": [
+          {
+            "type": "tree"
+          }
+        ]
+      },
+      {
+        "id": "dice",
+        "title": "Dice",
+        "icon": "dice",
+        "widgets": [
+          {
+            "type": "dice"
+          }
+        ]
+      }
+    ],
+    "health": [
+      {
+        "label": "HP",
+        "taken": "hp.wounds",
+        "max": "hp.total"
+      },
+      {
+        "label": "Stress",
+        "taken": "stress.wounds",
+        "max": "stress.total",
+        "count": true
+      }
+    ]
+  }
+}

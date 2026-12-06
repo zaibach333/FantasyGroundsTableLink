@@ -15,7 +15,7 @@ local SNAPSHOT_FILE = "TableLink_snapshot.json";
 local MAX_DEPTH = 8;   -- deepest exported path below a root (charsheet.id.weaponlist.id.damagelist.id.x)
 
 local DEFAULT_ROOTS = { "charsheet", "combattracker", "partysheet" };
-local WRITABLE_PREFIXES = { "charsheet.", "combattracker.list." };
+local WRITABLE_PREFIXES = { "charsheet.", "combattracker.list.", "combattracker.combatantgroups." };  -- the last: Savage Worlds
 -- Extra roots that can be requested (items, NPCs...) but aren't change-tracked.
 local EXTRA_ROOTS = { "item", "npc", "options" };
 
@@ -268,6 +268,34 @@ function rememberMessageDice(rMessage)
 	end
 end
 
+-- Rulesets with their own chat cards (Savage Worlds) build a card, then keep
+-- editing it (results appended, sender or dice changed) before sending it.
+-- The card itself is remembered, so it is matched as it was finally sent.
+function rememberMessageCard(rMessage)
+	if type(rMessage) ~= "table" then
+		return;
+	end
+	table.insert(_tRecentDice, { card = rMessage });
+	while #_tRecentDice > RECENT_DICE_KEPT do
+		table.remove(_tRecentDice, 1);
+	end
+end
+
+local function takeRememberedCard(msg)
+	local sSender, sText = tostring(msg.sender or ""), tostring(msg.text or "");
+	for i = 1, #_tRecentDice do   -- oldest first: a roll's cards arrive in order
+		local c = _tRecentDice[i].card;
+		if c and tostring(c.sender or "") == sSender and tostring(c.text or "") == sText then
+			local tDice = readDice(c.dice);
+			if #tDice > 0 then
+				table.remove(_tRecentDice, i);
+				return { dice = tDice, mod = tonumber(c.diemodifier) or 0 };
+			end
+		end
+	end
+	return nil;
+end
+
 -- Rulesets can edit a message's text between creating it and sending it
 -- (CoreRPG's d20 damage/heal handler strips " [MOD:...]" and " [MULT:...]"),
 -- so compare texts without those parts.
@@ -285,6 +313,10 @@ local function viaTag(s)
 end
 
 local function takeRememberedDice(msg)
+	local tCard = takeRememberedCard(msg);
+	if tCard then
+		return tCard;
+	end
 	local sSender = tostring(msg.sender or "");
 	local sText = normalizeRollText(msg.text);
 	-- Same text (allowing for the edits above, or one being cut short)...
@@ -311,10 +343,21 @@ local function takeRememberedDice(msg)
 	return nil;
 end
 
+-- A device tag belongs at the end, where the companion looks for it; rulesets
+-- that append to a card after it was tagged (Savage Worlds: "Athletics
+-- [via Tablet], [Critical Failure!]") bury it.
+function moveDeviceTagToEnd(s)
+	local sBefore, sTag, sAfter = tostring(s or ""):match("^(.-)%s*(%[via [^%]]*%])(.-)$");
+	if not sTag or not sAfter:match("%S") then
+		return s;
+	end
+	return sBefore .. sAfter:gsub("%s+$", "") .. " " .. sTag;
+end
+
 function encodeMessage(msg)
 	local tOut = {
 		sender = tostring(msg.sender or ""),
-		text = tostring(msg.text or ""),
+		text = TableLinkExport.moveDeviceTagToEnd(tostring(msg.text or "")),
 		font = tostring(msg.font or ""),
 		mode = tostring(msg.mode or ""),
 		secret = msg.secret and true or false,
@@ -348,12 +391,37 @@ function encodeMessage(msg)
 	return tOut;
 end
 
+-- Some rulesets get each chat message to receive callbacks twice (seen with
+-- Savage Worlds: identical copies, dice and all, back to back). A copy of the
+-- message just mirrored, within the same second or the next, is dropped;
+-- separate cards of one roll differ (their dice), so they all come through.
+local _sLastKey, _nLastTime = nil, nil;
+
+local function messageKey(t)
+	local tParts = { t.sender, t.text, t.mode, t.font, tostring(t.secret), tostring(t.total), tostring(t.mod) };
+	for _, d in ipairs(t.dice or {}) do
+		table.insert(tParts, tostring(d.type) .. "=" .. tostring(d.result) .. (d.dropped and "x" or ""));
+	end
+	return table.concat(tParts, "");
+end
+
+local function clock()
+	local bOK, n = pcall(os.time);
+	return (bOK and type(n) == "number") and n or 0;
+end
+
 function onReceiveMessage(msg)
 	if type(msg) ~= "table" then
 		return;
 	end
 	local bOK, tMsg = pcall(TableLinkExport.encodeMessage, msg);
-	if bOK then
-		TableLink.emit({ type = "chat", msg = tMsg });
+	if not bOK then
+		return;
 	end
+	local sKey, nNow = messageKey(tMsg), clock();
+	if sKey == _sLastKey and _nLastTime and nNow - _nLastTime <= 1 then
+		return;
+	end
+	_sLastKey, _nLastTime = sKey, nNow;
+	TableLink.emit({ type = "chat", msg = tMsg });
 end
