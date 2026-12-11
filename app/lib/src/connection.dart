@@ -301,7 +301,7 @@ class TableLink extends ChangeNotifier {
     }
     Map<String, dynamic>? find(Object? n, int depth) {
       if (depth > 6) return null;
-      if (n is Map<String, dynamic> && n['type'] == 'hp' && n['wounds'] is String) return n;
+      if (n is Map<String, dynamic> && n['type'] == 'hp' && (n['wounds'] is String || n['current'] is String)) return n;
       final children = n is Map ? n.values : (n is List ? n : const []);
       for (final c in children) {
         final f = find(c, depth + 1);
@@ -382,15 +382,18 @@ class TableLink extends ChangeNotifier {
       if (tree is! Map<String, dynamic>) continue;
       if (_checkHealth(a, tree)) continue;
       final spec = hpSpecFor(a);
-      final wounds = numAt(tree, '${spec['wounds'] ?? ''}');
-      if (wounds == null) continue;
       final temp = numAt(tree, '${spec['temp'] ?? ''}') ?? 0;
       final total = numAt(tree, '${spec['total'] ?? ''}') ?? 0;
+      // Rulesets that store what's left (Cyberpunk RED) count as 0 - current
+      // here, so a new maximum isn't reported as damage.
+      final left = spec['current'] is String ? numAt(tree, '${spec['current']}') : null;
+      final wounds = left != null ? -left : numAt(tree, '${spec['wounds'] ?? ''}');
+      if (wounds == null) continue;
       final before = _hpSeen[a];
       _hpSeen[a] = (wounds: wounds, temp: temp);
       if (before == null) continue;
       final delta = (before.wounds - wounds) + (temp - before.temp);
-      if (delta != 0 && settings.hpPopups) _hpChanges.add(HpChange(a, delta, total - wounds, total, temp));
+      if (delta != 0 && settings.hpPopups) _hpChanges.add(HpChange(a, delta, left ?? total - wounds, total, temp));
     }
   }
 
@@ -961,9 +964,13 @@ class TableLink extends ChangeNotifier {
   int perform(String actor, Map<String, dynamic> action, String label, {List<String>? targets}) {
     tapFeedback();
     final t = targets ?? targetsOf(actor);
-    final keys = pendingKeys.toList();
-    showRoll(diceFor(actor, action, keys));
-    pendingKeys.clear();
+    // Actions that roll nothing show no dice and leave the modifiers for the next roll.
+    final rolls = !const {'reload', 'luck', 'loadammo'}.contains(action['kind']);
+    final keys = rolls ? pendingKeys.toList() : const <String>[];
+    if (rolls) {
+      showRoll(diceFor(actor, action, keys));
+      pendingKeys.clear();
+    }
     return _command({
       ...action,
       'type': 'perform',
@@ -1105,6 +1112,9 @@ class TableLink extends ChangeNotifier {
       return keys.any((k) => k == 'BOON' || k == 'BANE') ? [6, 6, 6] : [6, 6];
     }
     if (kind == 'damage') return [6];
+    if (ruleset.toLowerCase().startsWith('cyberpunk')) {
+      return '${action['sub'] ?? ''}'.endsWith('damage') ? [6] : [10];
+    }
     return keys.any((k) => k == 'ADV' || k == 'DIS') ? [20, 20] : [20];
   }
 
@@ -1126,7 +1136,10 @@ class TableLink extends ChangeNotifier {
       }
     }
 
-    walk(getNode(trees[actor], node.substring(actor.length + 1)), 0);
+    final record = getNode(trees[actor], node.substring(actor.length + 1));
+    // Cyberpunk RED: the dice are on the weapon itself, autofire's apart.
+    final own = getNode(record, damageDiceField(record));
+    walk(leafType(own) == 'dice' ? own : record, 0);
     return out.length > 8 ? out.sublist(0, 8) : out;
   }
 

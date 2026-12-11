@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../format.dart';
 import '../power_uses.dart';
@@ -34,7 +35,29 @@ Widget buildSheetWidget(SheetCtx ctx, Map<String, dynamic> spec) {
     'summon' => SummonWidget(ctx: ctx, spec: spec),
     _ => Text('Unknown widget "${spec['type']}"'),
   };
-  return Padding(padding: const EdgeInsets.only(bottom: 16), child: w);
+  return _GapBelow(child: w);
+}
+
+/// 16 px below a section, but none below an empty one: a sheet with many
+/// optional sections (Cyberpunk RED roles) would start with blank space.
+class _GapBelow extends SingleChildRenderObjectWidget {
+  const _GapBelow({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderGapBelow();
+}
+
+class _RenderGapBelow extends RenderProxyBox {
+  Size _withGap(Size s, BoxConstraints c) => s.height == 0 ? s : c.constrain(Size(s.width, s.height + 16));
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => _withGap(child!.getDryLayout(constraints), constraints);
+
+  @override
+  void performLayout() {
+    child!.layout(constraints, parentUsesSize: true);
+    size = _withGap(child!.size, constraints);
+  }
 }
 
 class Section extends StatelessWidget {
@@ -93,9 +116,14 @@ String actionFormula(Object? node) {
     final dc = numAt(node, 'savedcmod');
     return '${capitalize(save.substring(0, save.length.clamp(0, 3)))}${dc != null && dc != 0 ? ' DC ${signed(dc)}' : ''}';
   }
-  final dice = valueAt(node, 'dice');
-  if (dice is List && dice.isNotEmpty) return _groupDice(dice);
-  return '';
+  final dice = diceText(node, 'dice');
+  return dice.isNotEmpty ? dice : diceText(node, damageDiceField(node));
+}
+
+/// A dice field as a formula: ["d6","d6"] -> "2d6"; '' if it has none.
+String diceText(Object? node, String field) {
+  final dice = valueAt(node, field);
+  return dice is List && dice.isNotEmpty ? _groupDice(dice) : '';
 }
 
 /// ["d6","d6","d8"] -> "2d6+1d8"
@@ -115,7 +143,9 @@ String _withDetail(String label, String detail, {String? fallback}) {
   return '$label $detail';
 }
 
-/// List filters: {"field": "type", "contains": "weapon"} and/or {"field": "carried", "min": 1}.
+/// List filters: {"field": "type", "contains": "weapon"}, {"field": "carried", "min": 1}
+/// and/or {"field": "gearType", "equals": "item_armor"} (a value, or a list of allowed ones;
+/// "" is also a missing text); "not" is its opposite.
 bool matchesFilter(Object? item, Object? filter) {
   final filters = filter is List ? filter : (filter == null ? const [] : [filter]);
   for (final f in filters) {
@@ -125,8 +155,84 @@ bool matchesFilter(Object? item, Object? filter) {
       return false;
     }
     if (f['min'] is num && (numAt(item, field) ?? 0) < (f['min'] as num)) return false;
+    bool isOneOf(Object wanted) => (wanted is List ? wanted : [wanted]).any(
+        (w) => w is num ? numAt(item, field) == w : textAt(item, field).toLowerCase() == '$w'.toLowerCase());
+    if (f['equals'] != null && !isOneOf(f['equals'] as Object)) return false;
+    if (f['not'] != null && isOneOf(f['not'] as Object)) return false;
   }
   return true;
+}
+
+/// Hit points from an "hp" spec. Most rulesets store the wounds taken; with
+/// `current` the spec names the points left (Cyberpunk RED).
+({num total, num current, num temp}) hitPoints(SheetCtx ctx, Map<String, dynamic> spec) {
+  final total = ctx.number('${spec['total']}') ?? 0;
+  final current =
+      spec['current'] is String ? ctx.number('${spec['current']}') ?? 0 : total - (ctx.number('${spec['wounds']}') ?? 0);
+  return (total: total, current: current, temp: spec['temp'] is String ? ctx.number('${spec['temp']}') ?? 0 : 0);
+}
+
+/// "highest": the largest `field` among the records in `path` that pass
+/// `filter` (Cyberpunk RED: the stopping power of the armor worn).
+num highestOf(SheetCtx ctx, Map<String, dynamic> spec) => childrenOf(ctx.node('${spec['path']}'))
+    .values
+    .where((v) => matchesFilter(v, spec['filter']))
+    .map((v) => numAt(v, '${spec['field']}') ?? 0)
+    .fold<num>(0, (a, b) => a > b ? a : b);
+
+// ---------------------------------------------------------------- choices
+
+typedef Choice = ({String value, String label});
+
+/// The options of a stat, picker or button: fixed `choices` ([{value, label}]),
+/// plus the records in `choicesFrom` ({path, filter}, e.g. the ammo carried),
+/// whose value is the record's name in FGU. A fixed choice with a `number`
+/// shows that field of [item], and is left out when it's 0 (a weapon's range
+/// shows its DV).
+List<Choice> choicesOf(SheetCtx ctx, Map<String, dynamic> spec, [Object? item]) {
+  final from = spec['choicesFrom'];
+  return [
+    for (final c in spec['choices'] as List? ?? const [])
+      if (c is Map)
+        if (c['number'] == null)
+          (value: '${c['value']}', label: '${c['label']}')
+        else if ((numAt(item, '${c['number']}') ?? 0) > 0)
+          (value: '${c['value']}', label: '${c['label']} · ${c['numberLabel'] ?? 'DV'} ${plain(numAt(item, '${c['number']}'))}'),
+    if (from is Map)
+      for (final e in childrenOf(ctx.node('${from['path']}')).entries)
+        if (e.value is Map && matchesFilter(e.value, from['filter'])) (value: e.key, label: playerNameOf(e.value)),
+  ];
+}
+
+Future<String?> pickChoice(BuildContext context, String title, List<Choice> choices) => showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(title: Text(title), children: [
+        for (final c in choices)
+          SimpleDialogOption(onPressed: () => Navigator.pop(context, c.value), child: Text(c.label)),
+      ]),
+    );
+
+/// Lets the player choose the value of a field. With an `action`, FGU makes the
+/// change (changing ammo puts the loaded rounds back first); otherwise the
+/// field is set.
+Future<void> pickField(BuildContext context, SheetCtx ctx, Map<String, dynamic> spec, {String? rel, Object? item}) async {
+  final label = '${spec['label']}';
+  final v = await pickChoice(context, label, choicesOf(ctx, spec, item));
+  if (v == null) return;
+  final action = spec['action'];
+  if (action is Map<String, dynamic>) {
+    ctx.link.perform(ctx.actor, {...ctx.action(action, nodeRel: rel), 'value': v}, label);
+  } else {
+    ctx.set(rel == null ? '${spec['path']}' : '$rel.${spec['path']}', v, vtype: 'string', label: label);
+  }
+}
+
+/// The label of a field's current choice ('-' when it has none).
+String choiceText(SheetCtx ctx, Map<String, dynamic> spec, String value) {
+  for (final c in choicesOf(ctx, spec)) {
+    if (c.value == value) return c.label;
+  }
+  return value.isEmpty || spec['choicesFrom'] != null ? '-' : value;
 }
 
 // ---------------------------------------------------------------- header stat
@@ -141,10 +247,10 @@ class HeaderStat extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     String value;
     if (spec['type'] == 'hp') {
-      final total = ctx.number('${spec['total']}') ?? 0;
-      final wounds = ctx.number('${spec['wounds']}') ?? 0;
-      final temp = ctx.number('${spec['temp']}') ?? 0;
-      value = '${plain(total - wounds)}/${plain(total)}${temp > 0 ? ' +${plain(temp)}' : ''}';
+      final hp = hitPoints(ctx, spec);
+      value = '${plain(hp.current)}/${plain(hp.total)}${hp.temp > 0 ? ' +${plain(hp.temp)}' : ''}';
+    } else if (spec['highest'] is Map<String, dynamic>) {
+      value = plain(highestOf(ctx, spec['highest'] as Map<String, dynamic>));
     } else {
       value = _fmt(ctx.number('${spec['path']}'), spec['format']);
       // "max": shown as current/max (Traveller: END 3/8).
@@ -223,17 +329,43 @@ class ListWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final path = '${spec['path']}';
     final row = (spec['row'] as Map<String, dynamic>?) ?? const {};
     final titleKey = '${row['title'] ?? 'name'}';
-    final items = childrenOf(ctx.node(path)).entries
-        .where((e) => e.value is Map && matchesFilter(e.value, spec['filter']))
-        .toList();
-    if (spec['sort'] != null) {
-      final k = '${spec['sort']}';
-      items.sort((a, b) => textAt(a.value, k).toLowerCase().compareTo(textAt(b.value, k).toLowerCase()));
-    }
+    // "records": path patterns naming the records themselves, for ones that
+    // aren't in one list (a cyberarm's weapon); "path" may have "*" too.
+    final patterns = [
+      if (spec['records'] is List) for (final r in spec['records'] as List) '$r' else '${spec['path']}.*',
+    ];
+    int byField(Object? a, Object? b, String k) => textAt(a, k).toLowerCase().compareTo(textAt(b, k).toLowerCase());
+    final items = [
+      for (final p in patterns)
+        for (final m in matchPaths(ctx.tree, p))
+          if (m.node is Map && matchesFilter(m.node, spec['filter'])) m
+    ];
+    if (spec['sort'] != null) items.sort((a, b) => byField(a.node, b.node, '${spec['sort']}'));
     if (items.isEmpty) return const SizedBox.shrink();
+    // "groupName": one card per list the path's first "*" matched, titled by
+    // that field of it (Cyberpunk RED skills, by category).
+    if (spec['groupName'] != null) {
+      final groups = <String, List<({String path, Object? node, List<MapEntry<String, dynamic>> via})>>{};
+      final names = <String, String>{};
+      for (final m in items) {
+        groups.putIfAbsent(m.via.first.key, () => []).add(m);
+        names[m.via.first.key] = textAt(m.via.first.value, '${spec['groupName']}');
+      }
+      final keys = groups.keys.toList()
+        ..sort((a, b) {
+          final c = names[a]!.toLowerCase().compareTo(names[b]!.toLowerCase());
+          return c != 0 ? c : a.compareTo(b);
+        });
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final k in keys)
+          Padding(
+            padding: EdgeInsets.only(bottom: k == keys.last ? 0 : 16),
+            child: Section(title: names[k]!.isEmpty ? spec['title'] as String? : names[k], child: _card(row, groups[k]!)),
+          ),
+      ]);
+    }
     if (spec['compact'] == true) {
       return Section(
         title: spec['title'] as String?,
@@ -241,10 +373,10 @@ class ListWidget extends StatelessWidget {
           for (final e in items)
             InputChip(
               label: Text(row['value'] != null
-                  ? '${textAt(e.value, titleKey)}: ${plain(numAt(e.value, '${row['value']}'))}'
-                  : textAt(e.value, titleKey)),
+                  ? '${textAt(e.node, titleKey)}: ${plain(numAt(e.node, '${row['value']}'))}'
+                  : textAt(e.node, titleKey)),
               onPressed: row['valueEditable'] == true
-                  ? () => ctx.editNumberAt(context, '$path.${e.key}.${row['value']}', textAt(e.value, titleKey))
+                  ? () => ctx.editNumberAt(context, '${e.path}.${row['value']}', textAt(e.node, titleKey))
                   : null,
             ),
         ]),
@@ -252,15 +384,31 @@ class ListWidget extends StatelessWidget {
     }
     return Section(
       title: spec['title'] as String?,
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Column(children: [
-          for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const Divider(height: 1),
-            _ListRow(ctx: ctx, row: row, rel: '$path.${items[i].key}', item: items[i].value),
-          ],
-        ]),
-      ),
+      child: _card(row, items),
+    );
+  }
+
+  Widget _card(Map<String, dynamic> row, List<({String path, Object? node, List<MapEntry<String, dynamic>> via})> items) {
+    // "children": a sub-list shown under its entry (Cyberpunk RED subskills).
+    // The entry itself then has no value of its own.
+    final sub = spec['children'] as String?;
+    final rows = <Widget>[];
+    for (final m in items) {
+      final children = sub == null ? const <MapEntry<String, dynamic>>[] : childrenOf(getNode(m.node, sub)).entries.where((e) => e.value is Map).toList();
+      rows.add(_ListRow(
+          ctx: ctx, row: children.isEmpty ? row : ({...row}..remove('value')), rel: m.path, item: m.node));
+      for (final c in children) {
+        rows.add(Padding(
+          padding: const EdgeInsets.only(left: 20),
+          child: _ListRow(ctx: ctx, row: row, rel: '${m.path}.$sub.${c.key}', item: c.value),
+        ));
+      }
+    }
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Column(children: [
+        for (var i = 0; i < rows.length; i++) ...[if (i > 0) const Divider(height: 1), rows[i]],
+      ]),
     );
   }
 }
@@ -290,8 +438,18 @@ class _ListRow extends StatelessWidget {
             matchesFilter(item, b['if']))
           b
     ];
+    // "values": [{label, path}], the ones that aren't 0, on one line ("ATK 2 · DEF 1").
+    final values = [
+      for (final v in (row['values'] as List? ?? const []))
+        if (v is Map && (numAt(item, '${v['path']}') ?? 0) != 0) '${v['label']} ${plain(numAt(item, '${v['path']}'))}'
+    ].join(' · ');
     final tap = row['tap'] as Map<String, dynamic>?;
     final counter = row['counter'] as Map<String, dynamic>?;
+    // "pickers": [{label, path, choices | choicesFrom, action?, if?}], fields to choose a value for.
+    final pickers = [
+      for (final p in (row['pickers'] as List? ?? const []))
+        if (p is Map<String, dynamic> && matchesFilter(item, p['if'])) p
+    ];
     // What this entry links to (a weapon's inventory item, the library record
     // a feat came from...), or with "details": the entry itself.
     final libPath = (row['libraryLink'] == false ? null : recordLinkOf(item, ctx.actor)) ??
@@ -311,33 +469,57 @@ class _ListRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(children: [
         if (prof != null) _ProfDot(level: prof),
-        if (row['carried'] != null) _CarriedIcon(ctx: ctx, rel: '$rel.${row['carried']}', value: numAt(item, '${row['carried']}')),
+        if (row['carried'] != null)
+          _CarriedIcon(
+              ctx: ctx,
+              rel: '$rel.${row['carried']}',
+              value: numAt(item, '${row['carried']}') ?? row['carriedDefault'] as num?,
+              states: row['carriedStates'] as List?),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             if (subtitle.isNotEmpty) Text(subtitle, style: theme.textTheme.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-            if (buttons.isNotEmpty || counter != null)
+            if (values.isNotEmpty) Text(values, style: theme.textTheme.bodySmall),
+            if (buttons.isNotEmpty || counter != null || pickers.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   for (final b in buttons)
-                    ActionChipButton(
-                      link: ctx.link,
-                      actor: ctx.actor,
-                      action: ctx.action(b['action'] as Map<String, dynamic>, nodeRel: rel),
-                      label: '$title: ${b['label']}',
-                      text: _withDetail('${b['label']}', () {
-                        final kind = (b['action'] as Map)['kind'];
-                        // "#attack2": the second attack's total (PF2 / 3.5E sheets)
-                        final order = (b['action'] as Map)['order'] ?? '';
-                        final fgu = ctx.link.actionText(ctx.actor, '${ctx.abs(rel)}#$kind$order');
-                        if (fgu.isNotEmpty) return fgu;
-                        return kind == 'damage' ? actionFormula(item) : '';
-                      }()),
-                      icon: iconNamed(b['icon'] as String?),
-                      drag: b['drag'] != false,
-                    ),
+                    // "pick": {title, as, choices}: asks first, and sends the
+                    // choice as that field of the action (a weapon's range).
+                    if (b['pick'] is Map<String, dynamic>)
+                      _PickButton(ctx: ctx, rel: rel, item: item, title: title, spec: b)
+                    else
+                      ActionChipButton(
+                        link: ctx.link,
+                        actor: ctx.actor,
+                        action: ctx.action(b['action'] as Map<String, dynamic>, nodeRel: rel),
+                        label: '$title: ${b['label']}',
+                        text: _withDetail('${b['label']}', () {
+                          final kind = (b['action'] as Map)['kind'];
+                          // "#attack2": the second attack's total (PF2 / 3.5E sheets)
+                          final order = (b['action'] as Map)['order'] ?? '';
+                          final fgu = ctx.link.actionText(ctx.actor, '${ctx.abs(rel)}#$kind$order');
+                          if (fgu.isNotEmpty) return fgu;
+                          // "dice": the field with this button's dice.
+                          if (b['dice'] is String) return diceText(item, '${b['dice']}');
+                          return kind == 'damage' ? actionFormula(item) : '';
+                        }()),
+                        icon: iconNamed(b['icon'] as String?),
+                        drag: b['drag'] != false,
+                      ),
                   if (counter != null) _Counter(ctx: ctx, rel: rel, item: item, spec: counter),
+                  for (final p in pickers)
+                    InkWell(
+                      onTap: () => pickField(context, ctx, p, rel: rel, item: item),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Flexible(child: Text('${p['label']}: ${choiceText(ctx, p, textAt(item, '${p['path']}'))}')),
+                          const Icon(Icons.arrow_drop_down, size: 18),
+                        ]),
+                      ),
+                    ),
                 ]),
               ),
             if (row['detail'] != null)
@@ -381,6 +563,35 @@ class _ListRow extends StatelessWidget {
   }
 }
 
+/// A row button that asks for one of its `pick` choices before rolling; hidden
+/// when there are none (a melee weapon has no ranges).
+class _PickButton extends StatelessWidget {
+  const _PickButton({required this.ctx, required this.rel, required this.item, required this.title, required this.spec});
+  final SheetCtx ctx;
+  final String rel;
+  final Object? item;
+  final String title;
+  final Map<String, dynamic> spec;
+
+  @override
+  Widget build(BuildContext context) {
+    final pick = spec['pick'] as Map<String, dynamic>;
+    final choices = choicesOf(ctx, pick, item);
+    if (choices.isEmpty) return const SizedBox.shrink();
+    return ActionChip(
+      visualDensity: VisualDensity.compact,
+      avatar: Icon(iconNamed(spec['icon'] as String?), size: 16),
+      label: Text('${spec['label']}…'),
+      onPressed: () async {
+        final v = await pickChoice(context, '${pick['title'] ?? spec['label']}', choices);
+        if (v == null) return;
+        final action = ctx.action(spec['action'] as Map<String, dynamic>, nodeRel: rel);
+        ctx.link.perform(ctx.actor, {...action, '${pick['as'] ?? 'value'}': v}, '$title: ${spec['label']}');
+      },
+    );
+  }
+}
+
 class _ProfDot extends StatelessWidget {
   const _ProfDot({required this.level});
   final num level;
@@ -398,9 +609,11 @@ class _ProfDot extends StatelessWidget {
   }
 }
 
-/// 5E "carried": 0 not carried, 1 carried, 2 equipped. Tap cycles.
+/// 5E "carried": 0 not carried, 1 carried, 2 equipped. Tap cycles. A pack's
+/// `carriedStates` gives another order (Cyberpunk RED: 0 is equipped).
 class _CarriedIcon extends StatelessWidget {
-  const _CarriedIcon({required this.ctx, required this.rel, required this.value});
+  const _CarriedIcon({required this.ctx, required this.rel, required this.value, this.states});
+  final List? states;
   final SheetCtx ctx;
   final String rel;
   final num? value;
@@ -408,13 +621,14 @@ class _CarriedIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = (value ?? 0).toInt();
-    final icon = switch (v) { 2 => Icons.back_hand, 1 => Icons.backpack, _ => Icons.block };
-    final tip = switch (v) { 2 => 'Equipped', 1 => 'Carried', _ => 'Not carried' };
+    final names = states ?? const ['Not carried', 'Carried', 'Equipped'];
+    final tip = v >= 0 && v < names.length ? '${names[v]}' : '${names.first}';
+    final icon = switch (tip) { 'Equipped' => Icons.back_hand, 'Carried' => Icons.backpack, _ => Icons.block };
     return IconButton(
       tooltip: tip,
       visualDensity: VisualDensity.compact,
       icon: Icon(icon, size: 20),
-      onPressed: () => ctx.set(rel, (v + 1) % 3, vtype: 'number', label: tip),
+      onPressed: () => ctx.set(rel, (v + 1) % names.length, vtype: 'number', label: tip),
     );
   }
 }
@@ -726,7 +940,9 @@ class StatsWidget extends StatelessWidget {
       title: spec['title'] as String?,
       child: Wrap(spacing: 8, runSpacing: 8, children: [
         for (final i in items)
-          if (i['action'] is Map<String, dynamic>)
+          if (_isChoice(i) || i['ask'] is String)
+            InkWell(onTap: () => _isChoice(i) ? pickField(context, ctx, i) : _ask(context, i), child: _box(context, i))
+          else if (i['action'] is Map<String, dynamic>)
             // "action": tap to roll (SWADE attributes).
             ActionTarget(
                 link: ctx.link,
@@ -750,6 +966,25 @@ class StatsWidget extends StatelessWidget {
     );
   }
 
+  /// `choices` / `choicesFrom`: tap to pick one (Cyberpunk RED: where an aimed shot goes).
+  bool _isChoice(Map<String, dynamic> i) => i['choices'] is List || i['choicesFrom'] is Map;
+
+  /// `ask`: asks for a number first and sends it as the action's `value`
+  /// (Cyberpunk RED: how many LUCK points to spend).
+  Future<void> _ask(BuildContext context, Map<String, dynamic> i) async {
+    final n = await editNumber(context, '${i['label']}', null, help: '${i['ask']}');
+    if (n != null) ctx.link.perform(ctx.actor, {...ctx.action(i['action'] as Map<String, dynamic>), 'value': n}, '${i['label']}');
+  }
+
+  String _text(Map<String, dynamic> i) {
+    final path = '${i['path']}';
+    if (_isChoice(i)) return choiceText(ctx, i, ctx.text(path));
+    if (i['text'] == true) return ctx.text(path);
+    final n = ctx.number(path);
+    final s = _fmt(i['negative'] == true ? n?.abs() : n, i['format']);
+    return i['max'] is String ? '$s/${plain(ctx.number('${i['max']}') ?? 0)}' : s;
+  }
+
   /// `negative`: FGU stores the count as a negative number (Savage Worlds
   /// wounds and fatigue are -1, -2...); shown and edited as a plain count.
   Future<void> _editNegative(BuildContext context, Map<String, dynamic> i) async {
@@ -766,11 +1001,8 @@ class StatsWidget extends StatelessWidget {
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Text('${i['label']}', style: Theme.of(context).textTheme.labelSmall),
-          Text(
-              i['text'] == true
-                  ? ctx.text('${i['path']}')
-                  : _fmt(i['negative'] == true ? ctx.number('${i['path']}')?.abs() : ctx.number('${i['path']}'), i['format']),
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          // A roll with no number of its own ("Facedown") has only its name.
+          if (i['path'] != null) Text(_text(i), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
         ]),
       );
 }
@@ -785,14 +1017,19 @@ class HpWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final totalP = '${spec['total']}', woundsP = '${spec['wounds']}', tempP = '${spec['temp']}';
-    final total = ctx.number(totalP) ?? 0;
-    final wounds = ctx.number(woundsP) ?? 0;
-    final temp = ctx.number(tempP) ?? 0;
-    final current = total - wounds;
+    final currentP = spec['current'] as String?;
+    final (:total, :current, :temp) = hitPoints(ctx, spec);
+
+    // Saves what's left, as this ruleset stores it: never below 0 where it
+    // keeps the points left, wounds beyond the total where it keeps wounds.
+    void save(num left, String label) => currentP != null
+        ? ctx.set(currentP, left.clamp(0, total < 0 ? 0 : total), vtype: 'number', label: label)
+        : ctx.set(woundsP, total - left < 0 ? 0 : total - left, vtype: 'number', label: label);
     final scheme = Theme.of(context).colorScheme;
 
     Future<void> damage() async {
-      final n = await editNumber(context, 'Take damage', null, help: 'Temporary hit points are used first.');
+      final n = await editNumber(context, 'Take damage', null,
+          help: spec['temp'] is String ? 'Temporary hit points are used first.' : null);
       if (n == null || n <= 0) return;
       var left = n;
       if (temp > 0) {
@@ -800,20 +1037,19 @@ class HpWidget extends StatelessWidget {
         ctx.set(tempP, temp - fromTemp, vtype: 'number', label: 'Temp HP');
         left -= fromTemp;
       }
-      if (left > 0) ctx.set(woundsP, wounds + left, vtype: 'number', label: 'Damage');
+      if (left > 0) save(current - left, 'Damage');
     }
 
     Future<void> heal() async {
       final n = await editNumber(context, 'Heal', null);
       if (n == null || n <= 0) return;
-      ctx.set(woundsP, (wounds - n) < 0 ? 0 : wounds - n, vtype: 'number', label: 'Heal');
+      save(current + n, 'Heal');
     }
 
     Future<void> setCurrent() async {
       final n = await editNumber(context, 'Current hit points', current, help: 'Maximum is ${plain(total)}.');
       if (n == null) return;
-      final clamped = n.clamp(0, total);
-      ctx.set(woundsP, total - clamped, vtype: 'number', label: 'Hit points');
+      save(n.clamp(0, total), 'Hit points');
     }
 
     return Section(
@@ -840,8 +1076,10 @@ class HpWidget extends StatelessWidget {
               FilledButton.tonalIcon(onPressed: damage, icon: const Icon(Icons.remove), label: const Text('Damage')),
               FilledButton.tonalIcon(onPressed: heal, icon: const Icon(Icons.add), label: const Text('Heal')),
               OutlinedButton(onPressed: setCurrent, child: const Text('Set current')),
-              OutlinedButton(onPressed: () => ctx.editNumberAt(context, tempP, 'Temporary HP'), child: const Text('Temp HP')),
-              OutlinedButton(onPressed: () => ctx.editNumberAt(context, totalP, 'Max HP'), child: const Text('Max HP')),
+              if (spec['temp'] is String)
+                OutlinedButton(onPressed: () => ctx.editNumberAt(context, tempP, 'Temporary HP'), child: const Text('Temp HP')),
+              if (spec['maxEditable'] != false)
+                OutlinedButton(onPressed: () => ctx.editNumberAt(context, totalP, 'Max HP'), child: const Text('Max HP')),
             ]),
           ]),
         ),

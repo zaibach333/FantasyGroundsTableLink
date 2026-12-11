@@ -19,6 +19,7 @@ STUBS = HERE / "fgu_stubs.lua"
 GLOBAL_SCRIPTS = [
     ("TableLinkExport", "tablelink_export.lua"),
     ("TableLinkActions", "tablelink_actions.lua"),
+    ("TableLinkCyberpunk", "tablelink_cyberpunk.lua"),
     ("TableLinkRR", "tablelink_rr.lua"),
     ("TableLinkLibrary", "tablelink_library.lua"),
     ("TableLinkWake", "tablelink_wake.lua"),
@@ -965,6 +966,330 @@ class NewFeatureTests(unittest.TestCase):
     def test_party_sheet_is_exported(self):
         items = {i["path"]: i.get("v") for i in self.h.snapshot()["items"]}
         self.assertEqual(items["partysheet"]["treasureparcelitemlist"]["id-00001"]["count"], ["number", 3])
+
+
+class CyberpunkTests(unittest.TestCase):
+    """Cyberpunk RED: the rolls its sheet windows make, from the database."""
+
+    CHAR = "charsheet.id-00001"
+    GUN = "charsheet.id-00001.inventorylist.id-00001"
+    AMMO = "charsheet.id-00001.inventorylist.id-00002"
+
+    def setUp(self):
+        self.h = Harness()
+        E, lua = self.h.E, self.h.lua
+        # CommonRolls as the ruleset has it: fixed arguments, and it resolves the actor itself.
+        lua.eval("""function(E, AM)
+            E.calls = {}
+            local function go(sType, node, sDesc, aDice, tDetails)
+                table.insert(E.calls, { details = tDetails or {}, desc = sDesc })
+                AM.performAction(nil, E.ActorManager.resolveActor(node), { sType = sType, sDesc = sDesc, aDice = aDice, nMod = 0 })
+            end
+            E.CommonRolls = {
+                performSkillRoll = function(_, nodeChar, sSkill, nBase, t)
+                    go((t and (t.weaponPath or t.isAttack)) and "attack" or "skillroll", nodeChar, "[SKILL] " .. sSkill .. "(" .. nBase .. ")", { "d10" }, t)
+                end,
+                performDmgRoll = function(_, nodeChar, w, t)
+                    local node = w.getDatabaseNode()
+                    local aDice
+                    if t and t.isNetDmg then
+                        aDice = E.DB.getValue(node, t.rollSpecificType == "zap" and "zapDmg" or "dmg")
+                    elseif t and t.rollSpecificType == "throw" then
+                        aDice = w.throwDmg.getDice()
+                    else
+                        aDice = (w.hasAutofired.getValue() > 0) and w.afDamage.getDice() or w.dmg.getDice()
+                    end
+                    go("dmgroll", nodeChar, "[DAMAGE] " .. (w.name.isVisible() and w.name.getValue() or w.nonid_name.getValue()), aDice, t)
+                end,
+                performInitRoll = function(_, nodeChar, tEffects)
+                    go("initroll", nodeChar, "[Initiative] " .. #tEffects.tInitTrace, { "d10" })
+                end,
+                performDeathSave = function(_, nodeChar) go("deathsave", nodeChar, "[Death Save]", { "d10" }) end,
+                performRepRoll = function(_, nodeChar, rActor, bFacedown)
+                    go("reproll", nodeChar, bFacedown and "[Facedown]" or "[Reputation]", { "d10" })
+                end,
+                performClassRoll = function(_, nodeChar, nodeClass, t, sOverride)
+                    go("classroll", nodeChar, (sOverride or E.DB.getValue(nodeClass, "classType", "")) .. " " .. tostring(t and t.rollSpecificType), { "d10" }, t)
+                end,
+            }
+            E.EffectParser = {
+                checkCharsheetEffects = function()
+                    return { tInitTrace = {}, unstackableAliases = E.scope and { TargetingScope = 1 } or {} }, nil, nil
+                end,
+                checkWepAmmoExtraEffect = function(_, bAuto) return bAuto and 10 or 1 end,
+                checkWepHasScopeEffect = function() return false end,
+            }
+            E.EffectManager = { hasCondition = function() return E.missed == true end }
+        end""")(E, E.ActionsManager)
+        s = self.h.set
+        s(self.GUN + ".name", "string", "Heavy SMG")
+        s(self.GUN + ".gearType", "string", "item_ranged")
+        s(self.GUN + ".weaponSkill", "string", "handgun")
+        s(self.GUN + ".ammoCycler", "string", "id-00002")
+        s(self.GUN + ".ammo", "number", 5)
+        s(self.GUN + ".magSize", "number", 40)
+        s(self.GUN + ".hasAutofire", "number", 1)
+        s(self.GUN + ".dmg", "dice", self.h._to_lua(["d6", "d6", "d6"]))
+        s(self.GUN + ".afDamage", "dice", self.h._to_lua(["d6", "d6"]))
+        s(self.AMMO + ".name", "string", "Basic")
+        s(self.AMMO + ".count", "number", 20)
+        ranged = self.CHAR + ".skillsCol.id-00001"
+        s(ranged + ".groupField", "string", "Ranged Weapon Skills")
+        for i, (name, base) in enumerate([("Handgun", 12), ("Autofire (x2)", 9), ("Athletics", 10)], 1):
+            s(f"{ranged}.listSkillSpecifics.id-0000{i}.skillName", "string", name)
+            s(f"{ranged}.listSkillSpecifics.id-0000{i}.skillBase", "number", base)
+        self.arts = ranged + ".listSkillSpecifics.id-00009"
+        s(self.arts + ".skillName", "string", "Martial Arts (x2)")
+        s(self.arts + ".hasSubskills", "number", 1)
+        for i, (name, base) in enumerate([("Karate", 8), ("Judo", 11)], 1):
+            s(f"{self.arts}.listSubSkillSpecifics.id-0000{i}.skillName", "string", name)
+            s(f"{self.arts}.listSubSkillSpecifics.id-0000{i}.skillBase", "number", base)
+
+    def do(self, **cmd):
+        cid = self.h.command("perform", actor=self.CHAR, device="T", **cmd)
+        return self.h.ack(cid)
+
+    def last(self, **cmd):
+        before = len(self.h.E.calls)
+        ack = self.do(**cmd)
+        self.assertTrue(ack["ok"], ack)
+        self.assertEqual(len(self.h.E.calls), before + 1)
+        call = self.h.E.calls[before + 1]
+        return call.desc, dict(call.details), self.h.T.rolls[len(self.h.T.rolls)].rRoll
+
+    def fails(self, text, **cmd):
+        before = len(self.h.E.calls)
+        ack = self.do(**cmd)
+        self.assertFalse(ack["ok"])
+        self.assertIn(text, ack["error"])
+        self.assertEqual(len(self.h.E.calls), before)
+
+    def test_kinds_only_in_cyberpunk(self):
+        A = self.h.E.TableLinkActions
+        kinds = ("cprmove", "cprrole", "reload", "throw", "reputation", "luck", "loadammo")
+        for k in kinds + ("attack", "damage", "skill", "init", "death"):
+            self.assertTrue(A.isKindSupported(k), k)
+        other = Harness().E.TableLinkActions
+        for k in kinds:
+            self.assertFalse(other.isKindSupported(k), k)
+
+    def test_attacks_check_the_ammo_and_are_tagged(self):
+        desc, d, _ = self.last(kind="attack", node=self.GUN)
+        self.assertEqual(desc, "[SKILL] Handgun(12)")
+        self.assertEqual((d["weaponPath"], d["isAutofire"], d["isAimed"]), (self.GUN, 0, False))
+        self.assertIn("[via T]", self.h.T.messages[len(self.h.T.messages)].text)
+        self.h.set(self.CHAR + ".targetArea", "string", "head")
+        self.assertTrue(self.last(kind="attack", node=self.GUN)[1]["isAimed"])
+        self.fails("not enough ammo", kind="attack", node=self.GUN, sub="autofire")   # 10 rounds
+        self.h.set(self.GUN + ".ammo", "number", 10)
+        desc, d, _ = self.last(kind="attack", node=self.GUN, sub="autofire")
+        self.assertEqual((desc, d["isAutofire"]), ("[SKILL] Autofire (x2)(9)", 1))
+        self.fails("no suppressive fire", kind="attack", node=self.GUN, sub="suppressive")
+        self.h.set(self.GUN + ".hasSuppFire", "number", 1)
+        self.assertEqual(self.last(kind="attack", node=self.GUN, sub="suppressive")[1]["isSuppFire"], 1)
+        self.h.set(self.GUN + ".ammo", "number", 0)
+        self.fails("not enough ammo", kind="attack", node=self.GUN)
+        self.h.set(self.GUN + ".ammoCycler", "string", "")
+        self.fails("no ammo type selected", kind="attack", node=self.GUN)
+        self.h.set(self.GUN + ".weaponSkill", "string", "archery")
+        self.h.set(self.GUN + ".gearType", "string", "item_melee")
+        self.fails("no skill", kind="attack", node=self.GUN)
+
+    def test_smart_ammo_needs_a_scope(self):
+        self.h.set(self.AMMO + ".pEffect", "string", "SMARTAMMO")
+        self.fails("targeting scope", kind="attack", node=self.GUN)
+        self.h.E.scope = True
+        self.assertEqual(self.last(kind="attack", node=self.GUN)[1]["isSmartAmmo"], 1)
+        self.h.E.scope = False
+        self.h.set(self.AMMO + ".pEffect", "string", "SMARTAMMO: Improved")
+        self.assertEqual(self.last(kind="attack", node=self.GUN)[1]["isImpSmartAmmo"], 1)
+        # A smart round that missed gets its second chance even from an empty magazine.
+        self.h.set(self.GUN + ".ammo", "number", 0)
+        self.h.E.missed = True
+        self.last(kind="attack", node=self.GUN)
+
+    def test_damage_uses_the_autofire_dice_after_autofire(self):
+        _, _, roll = self.last(kind="damage", node=self.GUN)
+        self.assertEqual(len(roll.aDice), 3)
+        self.h.set(self.GUN + ".hasAutofired", "number", 1)
+        _, _, roll = self.last(kind="damage", node=self.GUN)
+        self.assertEqual(len(roll.aDice), 2)
+        self.h.set(self.GUN + ".isidentified", "number", 0)
+        self.h.set(self.GUN + ".nonid_name", "string", "Odd gun")
+        self.assertEqual(self.last(kind="damage", node=self.GUN)[0], "[DAMAGE] Odd gun")
+        self.fails("no damage", kind="damage", node=self.AMMO)
+
+    def test_reload_takes_rounds_from_the_ammo(self):
+        self.assertTrue(self.do(kind="reload", node=self.GUN)["ok"])
+        v = self.h.E.DB.getValue
+        self.assertEqual((v(self.GUN + ".ammo"), v(self.AMMO + ".count")), (25, 0))   # 5 + the 20 that were left
+        self.fails("rounds left", kind="reload", node=self.GUN)
+        self.h.set(self.AMMO + ".count", "number", 100)
+        self.assertTrue(self.do(kind="reload", node=self.GUN)["ok"])
+        self.assertEqual((v(self.GUN + ".ammo"), v(self.AMMO + ".count")), (40, 85))
+        self.fails("already full", kind="reload", node=self.GUN)
+
+    def test_skills_subskills_init_death_save_and_reputation(self):
+        sk = self.CHAR + ".skillsCol.id-00001.listSkillSpecifics.id-00001"
+        self.assertEqual(self.last(kind="skill", node=sk)[0], "[SKILL] Handgun(12)")
+        self.assertEqual(self.last(kind="skill", node=self.arts)[0], "[SKILL] Judo(11)")   # the best one
+        self.assertEqual(self.last(kind="skill", node=self.arts + ".listSubSkillSpecifics.id-00001")[0], "[SKILL] Karate(8)")
+        self.assertEqual(self.last(kind="init")[0], "[Initiative] 0")
+        self.assertEqual(self.last(kind="death")[0], "[Death Save]")
+        self.assertEqual(self.last(kind="reputation")[0], "[Reputation]")
+        self.assertEqual(self.last(kind="reputation", sub="facedown")[0], "[Facedown]")
+
+    def test_luck_moves_to_the_next_check_and_back(self):
+        s, v = self.h.set, self.h.E.DB.getValue
+        s(self.CHAR + ".luckCurrent", "number", 6)
+        self.assertTrue(self.do(kind="luck", value=4)["ok"])
+        self.assertEqual((v(self.CHAR + ".luckBonus"), v(self.CHAR + ".luckCurrent")), (4, 2))
+        self.assertTrue(self.do(kind="luck", value=1)["ok"])
+        self.assertEqual((v(self.CHAR + ".luckBonus"), v(self.CHAR + ".luckCurrent")), (1, 5))
+        self.fails("only 6 LUCK", kind="luck", value=7)
+        self.fails("less than 0", kind="luck", value=-3)
+
+    def test_moves_and_throwing(self):
+        s = self.h.set
+        m = self.CHAR + ".miscOptions.id-00001"
+        s(m + ".name", "string", "Trip")
+        s(m + ".selectedSkill", "string", "martialarts")
+        s(m + ".dv", "number", 13)
+        s(m + ".isAttack", "number", 1)
+        desc, d, _ = self.last(kind="cprmove", node=m)
+        self.assertEqual((desc, d["actionName"], d["targetDV"], d["isAttack"]), ("[SKILL] Judo(11)", "Trip", 13, True))
+        self.fails("no damage", kind="damage", node=m)
+        s(self.CHAR + ".bodyCurrent", "number", 7)
+        s(m + ".isFlatDamage", "number", 1)
+        self.assertEqual(self.last(kind="damage", node=m)[1]["BonusDamage"], 7)
+        s(m + ".isSave", "number", 1)
+        s(m + ".defenseSkill", "string", "Evasion")
+        self.assertTrue(self.do(kind="cprmove", node=m)["ok"])
+        self.assertEqual(self.h.T.rolls[len(self.h.T.rolls)].rRoll.sDesc, "[SAVE: Evasion vs DV 13]")
+        s(self.CHAR + ".throwRange", "string", "dv7to12")
+        s(self.CHAR + ".dv7to12", "number", 15)
+        desc, d, _ = self.last(kind="throw")
+        self.assertEqual((desc, d["isThrown"], d["targetDV"]), ("[SKILL] Athletics(10)", True, 15))
+        self.fails("throw damage", kind="throw", sub="damage")
+        s(self.CHAR + ".throwDmg", "dice", self.h._to_lua(["d6"] * 6))
+        self.assertEqual(len(self.last(kind="throw", sub="damage")[2].aDice), 6)
+
+    def test_role_abilities_and_programs(self):
+        s = self.h.set
+        c = self.CHAR + ".classes.id-00001"
+        s(c + ".classType", "string", "class_netrunner")
+        self.assertEqual(self.last(kind="cprrole", node=c, sub="eyedee")[0], "class_netrunner eyeDee")
+        s(c + ".zapDmg", "dice", self.h._to_lua(["d6"]))
+        self.assertEqual(self.last(kind="cprrole", node=c, sub="zapdamage")[1]["rollSpecificType"], "zap")
+        self.fails("no such roll", kind="cprrole", node=c, sub="surgery")
+        prog = c + ".linkedCyberdeck.programsHardware.id-00001"
+        s(prog + ".name", "string", "Sword")
+        s(prog + ".classType", "string", "anti_program")
+        s(prog + ".atk", "number", 1)
+        _, d, _ = self.last(kind="cprrole", node=prog, sub="use")
+        self.assertEqual((d["rollSpecificType"], d["actionName"], d["attackBonus"]), ("attack", "Sword", 1))
+        self.fails("no damage", kind="cprrole", node=prog, sub="damage")
+        s(prog + ".classType", "string", "quickhack")
+        s(prog + ".quickDv", "number", 9)
+        self.assertEqual(self.last(kind="cprrole", node=prog, sub="use")[1]["targetDV"], 9)
+        s(prog + ".classType", "string", "defender")
+        self.fails("nothing to roll", kind="cprrole", node=prog, sub="use")
+        m = self.CHAR + ".classes.id-00002"
+        s(m + ".classType", "string", "class_medtech")
+        s(m + ".surgerySkillBase", "number", 14)
+        self.assertEqual(self.last(kind="cprrole", node=m, sub="surgery")[1]["skillInfo"][2], 14)
+        a = m + ".abilities.id-00001"
+        s(a + ".name", "string", "Streetwise")
+        s(m + ".rank", "number", 4)
+        desc, d, _ = self.last(kind="cprrole", node=a, sub="roll")
+        self.assertEqual((desc, d["customRollName"], d["rank"]), ("class_custom nil", "Streetwise", 4))
+        self.fails("isn't a role", kind="cprrole", node=self.GUN)
+
+    def test_attack_at_a_chosen_range(self):
+        """The sheet's range buttons: the DV for that range, without measuring on a map."""
+        self.h.set(self.GUN + ".dv26to50", "number", 13)
+        _, d, _ = self.last(kind="attack", node=self.GUN, range="26to50")
+        self.assertEqual((d["targetDV"], d["nRange"]), (13, 26))
+        self.assertNotIn("targetDV", self.last(kind="attack", node=self.GUN)[1])   # from the map
+        self.fails("can't reach", kind="attack", node=self.GUN, range="401to800")
+        self.fails("can't reach", kind="attack", node=self.GUN, range="nonsense")
+        self.h.set(self.GUN + ".ammo", "number", 10)
+        self.h.set(self.GUN + ".af0to6", "number", 20)
+        self.assertEqual(self.last(kind="attack", node=self.GUN, sub="autofire", range="0to6")[1]["targetDV"], 20)
+        # A weapon mod with other ranges counts first.
+        mod = self.GUN + ".weaponMods.id-00001"
+        self.h.set(mod + ".dv26to50", "number", 17)
+        self.h.E.CommonRolls.checkForAltRange = self.h.lua.eval("function(E, s) return function() return E.DB.findNode(s) end end")(self.h.E, mod)
+        self.assertEqual(self.last(kind="attack", node=self.GUN, range="26to50")[1]["targetDV"], 17)
+
+    def test_changing_ammo_puts_the_rounds_back(self):
+        s, v = self.h.set, self.h.E.DB.getValue
+        new = self.CHAR + ".inventorylist.id-00003"
+        s(new + ".gearType", "string", "item_ammo")
+        self.fails("isn't ammo", kind="loadammo", node=self.GUN, value="id-00001")
+        s(self.AMMO + ".gearType", "string", "item_ammo")
+        self.assertTrue(self.do(kind="loadammo", node=self.GUN, value="id-00002")["ok"])   # already loaded
+        self.assertEqual(v(self.GUN + ".ammo"), 5)
+        self.assertTrue(self.do(kind="loadammo", node=self.GUN, value="id-00003")["ok"])
+        self.assertEqual((v(self.GUN + ".ammoCycler"), v(self.GUN + ".ammo"), v(self.AMMO + ".count")), ("id-00003", 0, 25))
+        # What's thrown: a grenade does 6d6.
+        s(new + ".pEffect", "string", "EXPLOSIVES")
+        self.assertTrue(self.do(kind="loadammo", value="id-00003")["ok"])
+        self.assertEqual(v(self.CHAR + ".throwAmmoCycler"), "id-00003")
+        self.assertEqual(len(self.last(kind="throw", sub="damage")[2].aDice), 6)
+        self.assertTrue(self.do(kind="loadammo", value="")["ok"])
+        self.fails("throw damage", kind="throw", sub="damage")
+
+    def test_move_effects(self):
+        m = self.CHAR + ".miscOptions.id-00002"
+        self.h.set(m + ".name", "string", "Grab")
+        self.fails("no effect", kind="cprmove", node=m, sub="effect")
+        self.h.set(m + ".effectPattern", "string", "Grappled")
+        self.h.E.EffectManager2 = self.h.lua.eval("""function() return { getEffectActionFor = function(rActor, s, n, sMod, sTarget)
+            return { sType = "effect", sDesc = s .. "/" .. sMod, aDice = {}, nMod = 0 } end } end""")()
+        self.assertTrue(self.do(kind="cprmove", node=m, sub="effect")["ok"])
+        self.assertEqual(self.h.T.rolls[len(self.h.T.rolls)].rRoll.sDesc, "Grab; Grappled/inf")
+        self.assertTrue(self.last(kind="cprmove", node=m, sub="critical")[1]["isCriticalInjuryDamage"])
+
+    def test_maker(self):
+        """A Tech's rolls, with the fields of a real character."""
+        s = self.h.set
+        c = self.CHAR + ".classes.id-00001"
+        s(c + ".classType", "string", "class_tech")
+        s(c + ".fieldExpActive", "number", 1)
+        s(c + ".fieldExpRank", "number", 3)
+        s(c + ".upgExpRank", "number", 2)
+        for i, (cost, dv) in enumerate([("Costly", 13), ("Cheap/Everyday", 9)], 1):
+            s(f"{c}.techDvCostList.id-0000{i}.cost", "string", cost)
+            s(f"{c}.techDvCostList.id-0000{i}.dv", "number", dv)
+        self.fails("no skill", kind="cprrole", node=c, sub="field", skill="cybertech")
+        g = self.CHAR + ".skillsCol.id-00002.listSkillSpecifics."
+        s(g + "id-00001.skillName", "string", "Cybertech")
+        s(g + "id-00002.skillName", "string", "Air Vehicle Tech")
+        _, d, _ = self.last(kind="cprrole", node=c, sub="field", skill="cybertech")
+        self.assertEqual((d["techSkill"], d["SanitizedSkill"], d["techAbilityRank"], d["fieldExpMod"]), ("Cybertech", "cybertech", 3, 3))
+        _, d, _ = self.last(kind="cprrole", node=c, sub="upgrade")
+        self.assertEqual((d["targetDV"], d["techAbilityRank"], d["SanitizedSkill"], d["techExpertise"]),
+                         (9, 2, "airvehicletech", "Upgrade Expertise"))
+        s(c + ".priceCat", "string", "costlyDV")
+        s(c + ".repairSkill", "string", "cybertech")
+        _, d, _ = self.last(kind="cprrole", node=c, sub="invent")
+        self.assertEqual((d["targetDV"], d["SanitizedSkill"], d["techExpertise"]), (13, "cybertech", "Invention Expertise"))
+
+    def test_only_the_own_sheet(self):
+        self.h.set("charsheet.id-00002.inventorylist.id-00001.name", "string", "Theirs")
+        for kind in ("attack", "damage", "reload", "cprmove", "cprrole", "loadammo"):
+            self.fails("does not belong", kind=kind, node="charsheet.id-00002.inventorylist.id-00001")
+
+    def test_critical_dice_are_plain_d10s_in_chat(self):
+        """A critical's second die is named "g10" or "r10" (a failure's is subtracted); devices get d10."""
+        rec = self.h.E.TableLinkExport
+        rec.rememberMessageDice(self.h._to_lua({"sender": "Ruven", "text": "crit", "dice": [
+            {"type": "g10", "result": 10}, {"type": "r10", "result": -4}, {"type": "gd20", "result": 2}, {"type": "b6", "result": 1}]}))
+        self.h.E.Comm.deliverChatMessage(self.h._to_lua({"sender": "Ruven", "text": "crit", "hasdice": True}))
+        msg = self.h.events("chat")[-1]["msg"]
+        self.assertEqual([d["type"] for d in msg["dice"]], ["d10", "d10", "d20", "d6"])
+        self.assertEqual(msg["total"], 9)
 
 
 class RequestedRollTests(unittest.TestCase):

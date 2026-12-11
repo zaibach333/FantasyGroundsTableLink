@@ -11,7 +11,7 @@
 
 ## What players can do
 
-- **Character sheet** with all its tabs (5E, Starfinder and Traveller sheets, plus sheets for Savage Worlds, Pathfinder 1E/2E, 3.5E, Daggerheart, AD&D 2E, OSE and Cypher that are included but not fully tested; a generic sheet for any other CoreRPG ruleset), editable: HP, slots, ammo, items, coins, notes, death saves.
+- **Character sheet** with all its tabs (5E, Starfinder and Traveller sheets, plus sheets for Savage Worlds, Pathfinder 1E/2E, 3.5E, Daggerheart, AD&D 2E, OSE, Cypher and Cyberpunk RED that are included but not fully tested; a generic sheet for any other CoreRPG ruleset), editable: HP, slots, ammo, items, coins, notes, death saves.
 - **Rolls:** attacks, damage, spells and their actions, skills, saves, ability checks, initiative, death saves, free dice. Buttons show what they roll ("Damage 1d8+3 piercing").
 - **Targeting** like FGU: tap creatures in the combat tracker, or drag an action onto one.
 - **Advantage, disadvantage and +2/+5/-2/-5** for the next roll (5E).
@@ -106,6 +106,7 @@ The full player and GM guide is [deploy/README.md](deploy/README.md). It's also 
 | AD&D 2E | Included, not fully tested | THAC0, weapons, spells, ability checks, saves, non-weapon proficiencies |
 | Old School Essentials | Included, not fully tested | Roll-under checks, saves, skills; weapons and spells |
 | Cypher System, Numenera, The Strange | Included, not fully tested | Stat, defense and skill rolls (with Effort costs), attacks, abilities, recovery; pool popup |
+| Cyberpunk RED | Included, not fully tested | Attacks at a range, aimed shots and autofire, reload and ammo, moves, skills, LUCK, role abilities, programs. Not yet: weapons with several magazines, Lawman backup arrival, Exec loyalty |
 | Any other CoreRPG ruleset | Generic | Finds weapons, powers, spells, abilities, saves and skills by itself; "All data" tab for everything else |
 
 Sheets are JSON layout packs in [layouts/](layouts/). A new ruleset needs no app rebuild; see [docs/layout-packs.md](docs/layout-packs.md).

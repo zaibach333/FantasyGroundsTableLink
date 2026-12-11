@@ -55,7 +55,11 @@ Each `perform` `kind` is enabled only when the ruleset has the functions it need
 | `npcskill` | `ActionSkill.performNPCRoll(skill, bonus)` |
 | `shapeshift` | Polymorphism extension only (`PolymorphismManager` present): `op` on (with `form` = the form's DisplayText, `filter`) or off. Does what its Active button does: sets `polymorphism.active` and calls `NotifyHostPolymorphismActivated`, so the extension swaps the CT entry |
 | `skill`, `save`, `check`, `init`, `death` | `ActionSkill.performPCRoll`/`performRoll`, `ActionSave`, `ActionCheck`/`ActionAbility`, `ActionInit`, `ActionSave.performDeathRoll` |
+| `cprmove`, `cprrole`, `throw`, `reputation` | Cyberpunk RED only (`tablelink_cyberpunk.lua`): an entry of the Moves list (`sub`: none, `effect` or `critical`), a role ability or Netrunner program (`sub` = which roll, `skill` = the Maker's skill), throwing an object (`sub`: none or `damage`), reputation (`sub`: none or `facedown`) |
+| `reload`, `loadammo`, `luck` | Cyberpunk RED only, no dice: reload a weapon, change its ammo (`value` = the ammo's inventory id), spend `value` LUCK points |
 | `dice` | `DiceManager.convertStringToDice` + `ActionsManager.performAction` |
+
+Cyberpunk RED uses the shared kinds too. Its `attack` also takes `sub` (the fire mode) and `range` (`0to6` ... `401to800`, checked against the weapon's DV for that range).
 
 Targets: while an action runs, dropped targets replace the actor's targets for `TargetingManager.getFullTargets`, and `ActionsManager.actionDirect` gets them as pre-targeted groups. If the action type targets `each`, every target gets its own roll. The actor's own CT targets are left unchanged.
 

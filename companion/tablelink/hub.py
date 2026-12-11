@@ -35,7 +35,8 @@ COMMAND_TIMEOUT = 20.0
 RESYNC_RETRY = 5.0
 RELEASE_AFTER_DISCONNECT = 60.0   # free a device's characters if it doesn't come back
 FORWARDED_KINDS = {"attack", "damage", "power", "skill", "save", "check", "init", "death", "dice",
-                   "cast", "npcpower", "npcskill", "spell", "miscaction", "shapeshift"}
+                   "cast", "npcpower", "npcskill", "spell", "miscaction", "shapeshift",
+                   "cprmove", "cprrole", "reload", "throw", "reputation", "luck", "loadammo"}
 
 
 VIA_RE = re.compile(r"\[via ([^\[\]]+)\]\s*$")

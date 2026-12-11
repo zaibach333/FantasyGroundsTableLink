@@ -229,7 +229,8 @@ local function readDice(vDice)
 	for _, k in ipairs(tKeys) do
 		local vDie = vDice[k];
 		local nResult = tonumber(vDie.result) or tonumber(vDie.value) or 0;
-		local sType = tostring(vDie.type or ""):gsub("^[gpr]", "");  -- coloured dice: "gd20" -> "d20"
+		-- Coloured dice: "gd20" -> "d20"; Cyberpunk RED names a critical's second die "g10" or "r10".
+		local sType = tostring(vDie.type or ""):gsub("^[gpr]d", "d"):gsub("^%l+(%d+)$", "d%1");
 		table.insert(tOut, { type = sType, result = nResult, dropped = vDie.dropped and true or nil });
 	end
 	return tOut;

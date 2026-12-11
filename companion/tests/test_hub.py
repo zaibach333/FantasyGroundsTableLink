@@ -314,6 +314,27 @@ def test_pf2_ct_hit_points_and_ac():
     assert e["status"] == "Moderate"
 
 
+def test_cyberpunk_ct_hit_points_left_and_wound_states():
+    """Cyberpunk RED stores the hit points left; foes only show their wound state."""
+    s = Store()
+    def entry(n, cur, **kw):
+        s.put(f"combattracker.list.id-0000{n}", {
+            "name": ["string", f"E{n}"], "hpCurrent": ["number", cur], "hpMax": ["number", 35],
+            "initresult": ["number", 20 - n], "friendfoe": ["string", "foe"],
+            **{k: ["string", v] for k, v in kw.items()}})
+    entry(1, 30, friendfoe="friend")
+    entry(2, 35)
+    entry(3, 18)
+    entry(4, 17, health="Healthy")   # FGU's own text can be out of date
+    entry(5, 0)
+    entry(6, 0, health="Rezzed")
+    es = ct_view(s)["entries"]
+    assert es[0]["hp"] == {"total": 35, "wounds": 5, "temp": None}
+    assert all("hp" not in e for e in es[1:])
+    assert [e["status"] for e in es] == ["Lightly Wounded", "Healthy", "Lightly Wounded", "Seriously Wounded",
+                                        "Mortally Wounded", "Derezzed"]
+
+
 def test_daggerheart_ct_nested_hit_points():
     """Daggerheart nests the CT's hit points: hp.total, hp.wounds."""
     s = Store()
