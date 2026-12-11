@@ -57,6 +57,29 @@ String textAt(Object? root, String path) {
   return v.toString();
 }
 
+/// The records a path pattern matches: "*" stands for any child, so
+/// "skillsCol.*.listSkillSpecifics.*" is every skill of every group. Each comes
+/// with its path and the nodes its "*"s matched.
+List<({String path, Object? node, List<MapEntry<String, dynamic>> via})> matchPaths(Object? root, String pattern) {
+  var found = [(path: '', node: root, via: <MapEntry<String, dynamic>>[])];
+  for (final part in splitPath(pattern)) {
+    found = [
+      for (final f in found)
+        if (part == '*')
+          for (final c in childrenOf(f.node).entries)
+            if (c.value is Map) (path: joinPath(f.path, c.key), node: c.value, via: [...f.via, c])
+            else ...[]
+        else if (childrenOf(f.node).containsKey(part))
+          (path: joinPath(f.path, part), node: childrenOf(f.node)[part], via: f.via),
+    ];
+  }
+  return found;
+}
+
+/// The field with a weapon's damage dice where they're on the weapon itself
+/// (Cyberpunk RED): "afDamage" after an autofire attack, otherwise "dmg".
+String damageDiceField(Object? weapon) => (numAt(weapon, 'hasAutofired') ?? 0) > 0 ? 'afDamage' : 'dmg';
+
 /// Sets a value inside a mutable tree, creating intermediate maps.
 void putNode(Map<String, dynamic> root, String path, Object? value) {
   final parts = splitPath(path);

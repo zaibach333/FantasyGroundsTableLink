@@ -28,7 +28,7 @@ All paths are relative to the character record, e.g. `hp.wounds` means `charshee
 | `powers` | spells and abilities grouped by `group`, one chip per action; with `uses`, tappable pips for limited-use powers | `path, group, name, level, summary, description, actions, actionOrder, actionKind, uses {groupsPath, groupName, casterType, groupUses, max, spent, period}` |
 | `abilities` | ability score cards; tap for a check, the save strip for a save | `items[{key,label}], score, bonus, save, saveProf, checkAction, saveAction` |
 | `stats` | labelled values; with `action`, tap to roll; items without a stored value are hidden unless `always` | `items[{label, path, format, text, editable, action, always, negative}]` (`negative`: stored as a negative count, shown and edited as positive: SWADE wounds/fatigue) |
-| `hp` | HP with Damage / Heal / Temp / Max | `total, wounds, temp` |
+| `hp` | HP with Damage / Heal / Temp / Max | `total`, then `wounds` (damage taken) or `current` (points left, Cyberpunk RED); `temp` is optional; `maxEditable: false` hides Max |
 | `deathsaves` | 3 + 3 boxes and a Roll button | `success, fail, action` |
 | `slots` | spell slot pips | `path, groups[{label, pattern}], from, to, max, used` |
 | `field` | a text or formatted-text field | `path, title, multiline, editable` |
@@ -49,6 +49,24 @@ An `attack` action takes `order`: which of the weapon's attacks to roll (PF2's m
 
 `list` takes `filter`: `{field, contains}` and/or `{field, min}` (or a list of them), e.g. Traveller weapons are inventory items whose `type` contains "weapon".
 
+A filter can also have `equals` or `not`, with a value or a list of values: `{"field": "gearType", "equals": ["item_melee", "item_ranged"]}`. `""` also matches a missing text. A missing number counts as 0.
+
+### Lists in nested or odd places
+
+- `path` may contain `*` for "any entry": `skillsCol.*.listSkillSpecifics` lists the skills of every category. With `groupName` (a field of what the first `*` matched), each category gets its own card.
+- `records: [pattern...]` replaces `path` when the records themselves aren't in one list: `["inventorylist.*", "lArmCyberware.*.linkedWeapon"]`.
+- `children` names a sub-list shown under its entry (subskills). An entry with children shows no `value` of its own.
+
+### More row options
+
+- `values: [{label, path}]`: numbers on one line ("ATK 2 · DEF 1"); zeros are left out.
+- `pickers: [{label, path, choices | choicesFrom, action?, if?}]`: a field the player picks a value for. `choices` is `[{value, label}]`; `choicesFrom` is `{path, filter}` and offers those records by name (the value is the record's id). With `action`, FGU makes the change and gets the choice as `value`; without it, the field is set.
+- A button with `pick: {title, as, choices}` asks first and sends the choice as the action's `as` field (default `value`). A choice with `number` shows that field of the entry (after `numberLabel`, default "DV") and is left out when it's 0. Cyberpunk RED uses it for attacks at a given range.
+- A button's `dice` names the dice field shown on it ("Zap damage 1d6").
+- `carriedStates` renames and reorders what `carried` cycles through (default `["Not carried", "Carried", "Equipped"]`, for 0, 1, 2); `carriedDefault` is the value when none is stored.
+
+`stats` items also take `max` (a path, shown as `current/max`), `choices` / `choicesFrom` (tap to pick, like a picker), and `ask`: a question for a number that is sent as the action's `value` (how many LUCK points to spend). An item with an `action` and no `path` is a plain button.
+
 `powers` also takes `filter` (like a list's), `groupDefault` (the group for entries without one), and `nested`: a sub-list whose entries have their own actions, shown under their parent (Daggerheart weapon and card features).
 
 `abilities` takes `saveLabel` for the save strip (Daggerheart's "Reaction"); leave out `score` to show only the bonus.
@@ -61,7 +79,7 @@ A pack can include an `npc` layout (`header` + `tabs`). It's used for companions
 
 Only buttons for action kinds FGU reports as supported (`status.kinds`) are shown by the auto widgets.
 
-Header `stats` entries take `label, path, format ("signed")` and an optional `action`. An entry with `type: "hp"` takes `total, wounds, temp` instead of `path`. An entry with `max` (a path) shows `current/max`, e.g. Traveller's `END 3/8`.
+Header `stats` entries take `label, path, format ("signed")` and an optional `action`. An entry with `type: "hp"` takes `total, wounds, temp` (or `total, current`) instead of `path`. An entry with `highest: {path, filter, field}` shows the largest `field` among those records (the stopping power of the armor worn). An entry with `max` (a path) shows `current/max`, e.g. Traveller's `END 3/8`.
 
 The "healed / damaged" popup follows the `hp` entry. Rulesets where damage comes off stats instead of hit points can give a top-level `health` list (`[{label, current, max}]`, also allowed in `npc`): the popup then shows the sum of their changes and each stat's `current/max`, with no mention of HP. Traveller uses END, STR and DEX.
 

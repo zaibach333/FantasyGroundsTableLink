@@ -185,7 +185,8 @@ class FakeFGU:
         self.data_dir = Path(data_dir)
         self.store = store
         self.ruleset = ruleset
-        self.campaign = ""          # sent in hello when set (FGU's campaign folder)
+        self.campaign = ""          # sent when set (FGU's campaign folder)
+        self.campaign_id = ""
         self.session = uuid.uuid4().hex
         self.events: list[str] = []
         self.seq = 0
@@ -206,8 +207,9 @@ class FakeFGU:
         del self.events[:-MAX_EVENTS]
 
     def flush(self) -> None:
-        text = ('{"version":1,"session":"%s","wakeups":%d,"lastseq":%d,"commandseq":%d,"ruleset":"%s","kinds":%s,"events":[%s]}'
-                % (self.session, self.wakeups, self.seq, self.last_cmd, self.ruleset, json.dumps(self.KINDS),
+        text = ('{"version":1,"session":"%s","wakeups":%d,"lastseq":%d,"commandseq":%d,"ruleset":"%s","campaign":%s,"campaignid":"%s","kinds":%s,"events":[%s]}'
+                % (self.session, self.wakeups, self.seq, self.last_cmd, self.ruleset,
+                   json.dumps(self.campaign), self.campaign_id, json.dumps(self.KINDS),
                    ",".join(self.events)))
         atomic_write(self.data_dir / OUTBOX_FILENAME, text)
 

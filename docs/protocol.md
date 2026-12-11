@@ -55,7 +55,11 @@ Each `perform` `kind` is enabled only when the ruleset has the functions it need
 | `npcskill` | `ActionSkill.performNPCRoll(skill, bonus)` |
 | `shapeshift` | Polymorphism extension only (`PolymorphismManager` present): `op` on (with `form` = the form's DisplayText, `filter`) or off. Does what its Active button does: sets `polymorphism.active` and calls `NotifyHostPolymorphismActivated`, so the extension swaps the CT entry |
 | `skill`, `save`, `check`, `init`, `death` | `ActionSkill.performPCRoll`/`performRoll`, `ActionSave`, `ActionCheck`/`ActionAbility`, `ActionInit`, `ActionSave.performDeathRoll` |
+| `cprmove`, `cprrole`, `throw`, `reputation` | Cyberpunk RED only (`tablelink_cyberpunk.lua`): an entry of the Moves list (`sub`: none, `effect` or `critical`), a role ability or Netrunner program (`sub` = which roll, `skill` = the Maker's skill), throwing an object (`sub`: none or `damage`), reputation (`sub`: none or `facedown`) |
+| `reload`, `loadammo`, `luck` | Cyberpunk RED only, no dice: reload a weapon, change its ammo (`value` = the ammo's inventory id), spend `value` LUCK points |
 | `dice` | `DiceManager.convertStringToDice` + `ActionsManager.performAction` |
+
+Cyberpunk RED uses the shared kinds too. Its `attack` also takes `sub` (the fire mode) and `range` (`0to6` ... `401to800`, checked against the weapon's DV for that range).
 
 Targets: while an action runs, dropped targets replace the actor's targets for `TargetingManager.getFullTargets`, and `ActionsManager.actionDirect` gets them as pre-targeted groups. If the action type targets `each`, every target gets its own roll. The actor's own CT targets are left unchanged.
 
@@ -67,6 +71,7 @@ Physical dice: with `manual`, the actor's rolls go to CoreRPG's manual-roll wind
 
 ```json
 {"version":1, "session":"<FGU run id>", "wakeups":31, "lastseq":905, "commandseq":12, "inboxsession":"<companion run id>", "ruleset":"5E",
+ "campaign":"Phandelver", "campaignid":"<id>",
  "events":[{"seq":905, "type":"set", "path":"charsheet.id-00001.hp.wounds", "v":["number",6]}]}
 ```
 
@@ -147,7 +152,7 @@ Every message is a JSON object with a `t` (type) field.
 | t | fields |
 |---|---|
 | `auth` | `need: "pin"`, `error?` |
-| `welcome` | `device, actors, token?, server {name, version}, status {fgu, synced, ruleset, kinds[], campaign}` |
+| `welcome` | `device, actors, token?, server {name, version}, status {fgu, synced, ruleset, kinds[], campaign, campaign_id}` |
 | `status` | the same fields as `welcome.status`. Sent whenever they change, for example when FGU syncs or loads another campaign. `campaign` is the loaded campaign folder, or `''` if it isn't known. When it changes, devices drop cached images and library records, because keys such as `portrait_id-00001_token` now mean other pictures |
 | `layouts` | `ruleset, pack, generic` |
 | `characters` | `list[{path, name, token, holders[]}]`, `companions[...]` (claimable friendly CT creatures) |
@@ -169,7 +174,7 @@ Every message is a JSON object with a `t` (type) field.
 
 If a device disconnects and doesn't come back within 60 seconds, the companion frees its characters.
 
-The campaign comes from FGU's `hello`. If `hello` doesn't name it, the companion guesses: it picks the campaign folder whose `db.xml` contains the synced characters' names, then the one whose portraits match. When the campaign differs from the one saved in `devices.json` → `campaign`, the companion frees every device's characters, because `charsheet.id-00001` is someone else now. It also clears its chat, handouts and library caches.
+Every outbox write carries `campaign` (the folder name) and `campaignid`, a random id the extension makes once per campaign and keeps in FGU's `CampaignRegistry`. The id decides whether it's the same campaign; without one (older extension) the name does. If FGU names no campaign either, the companion guesses the name: it picks the campaign folder whose `db.xml` contains the synced characters' names, then the one whose portraits match. When the campaign differs from the one saved in `devices.json` → `campaign`, or can't be named at all, the companion frees every device's characters, because `charsheet.id-00001` is someone else now. Until FGU has answered, a device that connects gets empty `actors` and `characters` lists, since its saved characters may belong to another campaign; both follow right after the sync. It also clears its chat, handouts and library caches.
 
 With *Stay connected* on, the app remembers which characters it plays at each address, by path and name, together with the campaign. When it rejoins and the companion has freed them, it claims them again with `claim`. It skips any character whose name or campaign no longer matches, or that someone else holds.
 

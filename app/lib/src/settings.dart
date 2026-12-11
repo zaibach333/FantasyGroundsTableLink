@@ -45,22 +45,24 @@ class Settings {
   /// What this device last played at a table: the campaign ('' if unknown)
   /// and its characters (path -> name, so a path that now belongs to someone
   /// else is not taken back).
-  ({String campaign, Map<String, String> actors}) playedAt(String address) {
+  ({String campaign, String campaignId, Map<String, String> actors}) playedAt(String address) {
     try {
       final m = jsonDecode(_prefs.getString('played:$address') ?? '{}');
       if (m is Map) {
         final a = m['actors'];
         return (
           campaign: '${m['campaign'] ?? ''}',
+          campaignId: '${m['campaignId'] ?? ''}',
           actors: {if (a is Map) for (final e in a.entries) '${e.key}': '${e.value}'},
         );
       }
     } catch (_) {}
-    return (campaign: '', actors: const {});
+    return (campaign: '', campaignId: '', actors: const {});
   }
 
-  void setPlayedAt(String address, String campaign, Map<String, String> actors) =>
-      _prefs.setString('played:$address', jsonEncode({'campaign': campaign, 'actors': actors}));
+  void setPlayedAt(String address, String campaign, Map<String, String> actors, {String campaignId = ''}) =>
+      _prefs.setString(
+          'played:$address', jsonEncode({'campaign': campaign, 'campaignId': campaignId, 'actors': actors}));
 
   /// Enter physical dice results on this device instead of FGU rolling them.
   bool get ownDice => _prefs.getBool('ownDice') ?? false;

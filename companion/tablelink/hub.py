@@ -35,7 +35,8 @@ COMMAND_TIMEOUT = 20.0
 RESYNC_RETRY = 5.0
 RELEASE_AFTER_DISCONNECT = 60.0   # free a device's characters if it doesn't come back
 FORWARDED_KINDS = {"attack", "damage", "power", "skill", "save", "check", "init", "death", "dice",
-                   "cast", "npcpower", "npcskill", "spell", "miscaction", "shapeshift"}
+                   "cast", "npcpower", "npcskill", "spell", "miscaction", "shapeshift",
+                   "cprmove", "cprrole", "reload", "throw", "reputation", "luck", "loadammo"}
 
 
 VIA_RE = re.compile(r"\[via ([^\[\]]+)\]\s*$")
@@ -145,13 +146,20 @@ class Hub:
         self.campaign = ""                  # the campaign FGU has loaded ('' if unknown)
         self._hello_campaign = ""           # its name, when FGU's hello said it
         self._campaign_session: str | None = None
+        self.campaign_id = ""               # its own id ('' from older extensions)
         self._campaign_pending = True       # work out the campaign at the next sync
         self._status_last: dict | None = None
+        self._first_poll = True
 
     # ------------------------------------------------------------------ FGU side
 
     def poll_fgu(self) -> None:
         events, resync = self.outbox.poll()
+        if self._first_poll:
+            # Written before we started, perhaps by an earlier FGU run with
+            # another campaign: ask for a snapshot instead of trusting that one.
+            self._first_poll = False
+            events = [e for e in events if e.get("type") != "snapshot"]
         if self.outbox.ruleset and self.outbox.ruleset != self.ruleset:
             self.ruleset = self.outbox.ruleset
             for c in self.authed_clients():
@@ -173,6 +181,8 @@ class Hub:
             self.request_resync()
         elif self._campaign_pending:
             self.settle_campaign()
+            self.refresh_actor_sets()
+            self.broadcast_characters(force=True)
         self.tick()
         self.broadcast_status()
 
@@ -280,6 +290,7 @@ class Hub:
             log.info("Synced with FGU (%s): %d characters.", self.ruleset or "unknown ruleset",
                      len(self.store.children("charsheet")))
             self.settle_campaign()
+            self.broadcast_characters(force=True)   # devices that joined meanwhile got none
         for c in self.authed_clients():
             for actor in c.last_actors:
                 if any(under(actor, r) for r in roots):
@@ -294,9 +305,11 @@ class Hub:
         """After syncing with a new FGU session: find out which campaign is
         loaded. Image keys (portrait_id-00001_token) and character paths
         (charsheet.id-00001) mean other things in another campaign, so a
-        change frees everyone's characters and drops what was cached."""
+        change frees everyone's characters and drops what was cached. Until
+        this has run, devices that join get no characters (see welcome)."""
         self._campaign_pending = False
-        name = self._hello_campaign
+        name = self.outbox.campaign or self._hello_campaign
+        campaign_id = self.outbox.campaign_id
         if self.images:
             self.images.reset(name)
             if not self.images.campaign:
@@ -304,15 +317,18 @@ class Hub:
                                             for k, n in self.store.children("charsheet").items()
                                             if isinstance(n, dict)})
             name = self.images.campaign or name
-        changed = name != self.campaign
-        self.campaign = name
-        if self.registry.set_campaign(name):
-            log.info("Campaign changed to %s; freeing everyone's characters.", name)
+        changed = name != self.campaign or (self.campaign_id and campaign_id != self.campaign_id)
+        self.campaign, self.campaign_id = name, campaign_id
+        if self.registry.set_campaign(name, campaign_id):
+            log.info("Campaign changed to %s; freeing everyone's characters.", name or "(unknown)")
             for dev in list(self.registry.devices.values()):
                 self.release_all(dev, notify=False)
             self._release_at.clear()
-            self.broadcast_characters(force=True)
-        if changed and name:
+        # Characters that no longer exist can't be played either.
+        for dev in self.registry.devices.values():
+            for a in [a for a in dev.actors if a.startswith("charsheet.") and self.store.get(a) is None]:
+                self.registry.release(dev, a)
+        if changed and (name or campaign_id):
             self.chat.clear()
             self.handouts.clear()
             self.actor_actions.clear()
@@ -426,6 +442,8 @@ class Hub:
         """Tell a device when its actors change (a form appears, a linked companion
         joins combat...) and send it what it needs for the new ones."""
         new = self.actors_of(c.device)
+        if self._campaign_pending:   # maybe another campaign: nothing new until we know
+            new = [a for a in new if a in c.last_actors]
         if new == c.last_actors and not force:
             return
         added = [a for a in new if a not in c.last_actors]
@@ -591,7 +609,7 @@ class Hub:
 
     def status(self) -> dict:
         return {"fgu": self.outbox.session is not None, "synced": self.synced, "ruleset": self.ruleset,
-                "kinds": self.kinds, "campaign": self.campaign}
+                "kinds": self.kinds, "campaign": self.campaign, "campaign_id": self.campaign_id}
 
     def visible_tokens(self, dev: Device) -> set[str]:
         """Token keys a device may fetch: what its views show."""
@@ -701,7 +719,9 @@ class Hub:
             # A new login starts with no characters; reconnects after a Wi-Fi blip keep them.
             self.release_all(dev, notify=False)
         c.device = dev
-        c.last_actors = self.actors_of(dev)
+        # Until we know which campaign FGU has loaded, the saved characters may be
+        # another campaign's (same paths). They follow when it's settled.
+        c.last_actors = [] if self._campaign_pending else self.actors_of(dev)
         log.info("Device connected: %s", dev.name)
         server = {"name": self.server_name, "version": __version__}
         if self.share_url:
@@ -712,7 +732,7 @@ class Hub:
             msg["token"] = dev.token
         c.send(msg)
         self.send_layouts(c)
-        c.send({"t": "characters", **self.characters()})
+        c.send({"t": "characters", **({"list": [], "companions": []} if self._campaign_pending else self.characters())})
         c.send({"t": "ct", "v": self._ct_last or ct_view(self.store)})
         c.send({"t": "loot", "items": self.loot()})
         c.send({"t": "chat", "msgs": [self.for_client(c, m) for m in self.chat], "history": True})

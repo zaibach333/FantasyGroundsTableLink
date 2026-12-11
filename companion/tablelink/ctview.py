@@ -6,11 +6,13 @@ points (others show a health status word). GM-only effects are dropped.
 Field names follow CoreRPG/5E; other rulesets fall back gracefully.
 Savage Worlds keeps combatants in groups (combattracker.combatantgroups.*.
 combatants.*), orders the groups by their initiative card and has wounds and
-fatigue instead of hit points.
+fatigue instead of hit points. Cyberpunk RED stores the hit points left
+("hpCurrent") instead of the wounds taken.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from .state import Store, is_leaf
@@ -45,6 +47,19 @@ def health_status(total: float | None, wounds: float | None) -> str:
     if pct >= 0.25:
         return "Moderate"
     return "Light"
+
+
+def cpr_status(entry: dict, total: float, current: float) -> str:
+    """Cyberpunk RED's wound states. Computed here because FGU only updates its
+    own text ("health") while the GM's combat tracker is open; programs and
+    Black ICE are rezzed or not."""
+    if _v(entry, "health") in ("Rezzed", "Derezzed"):
+        return "Derezzed" if current <= 0 else "Rezzed"
+    if current < 1:
+        return "Mortally Wounded"
+    if current < math.ceil(total / 2):
+        return "Seriously Wounded"
+    return "Lightly Wounded" if current < total else "Healthy"
 
 
 def ct_entries(store: Store) -> list[tuple[str, dict, dict | None]]:
@@ -144,6 +159,10 @@ def entry_view(path: str, entry: dict, group: dict | None = None) -> dict | None
         wounds = _num(entry, "hp.wounds")
     savage = group is not None
     status = str(_v(entry, "status", "") or "")
+    left, most = _num(entry, "hpCurrent"), _num(entry, "hpMax")
+    if total is None and left is not None and most is not None:
+        total, wounds = most, max(most - left, 0)
+        status = status or (cpr_status(entry, most, left) if most > 0 else "")
     if not status:
         status = sw_status(entry, friend) if savage else health_status(total, wounds)
     init, init_text = action_card(group) if savage else (_num(entry, "initresult"), "")

@@ -100,6 +100,9 @@ function start()
 		RollsManager.createRollMessage = TableLinkActions.swRollMessageOverride;
 	end
 	TableLinkActions.registerStandardKinds();
+	if TableLinkCyberpunk then
+		TableLinkCyberpunk.registerKinds();
+	end
 end
 
 function registerKind(sKind, fn, fSupported)
@@ -844,6 +847,17 @@ local function checkOwnNode(rActor, sNodePath)
 	end
 end
 
+-- For kinds registered by other scripts (tablelink_cyberpunk.lua): the
+-- command's record, which must be in the actor's own sheet.
+function getOwnNode(rActor, tCmd)
+	checkOwnNode(rActor, tCmd.node or "");
+	return findNode(tCmd);
+end
+
+function isCyberpunk()
+	return TableLinkCyberpunk ~= nil and TableLinkCyberpunk.isActive();
+end
+
 -- How a skill record is rolled (see the "skill" kind).
 function getSkillStyle(nodeSkill)
 	if DB.getType(DB.getPath(nodeSkill, "characteristic")) or DB.getType(DB.getPath(nodeSkill, "characteristicDM")) then
@@ -983,6 +997,9 @@ function registerStandardKinds()
 		if TableLinkActions.isCypher() then
 			return TableLinkActions.performCypherAttack(rActor, nodeWeapon);
 		end
+		if TableLinkActions.isCyberpunk() then
+			return TableLinkCyberpunk.attack(rActor, nodeWeapon, tCmd.sub, tCmd.range);
+		end
 		if has(WeaponManagerADND, "onAttackAction") then   -- AD&D 2E (THAC0, ammo)
 			WeaponManagerADND.onAttackAction(nil, rActor, nodeWeapon);
 			return;
@@ -1029,6 +1046,7 @@ function registerStandardKinds()
 		ActionAttack.performRoll(nil, rActor, rAttack);
 	end, function()
 		return TableLinkActions.isTravellerWeapon() or TableLinkActions.isSwade() or has(WeaponManagerADND, "onAttackAction") or TableLinkActions.isCypher()
+			or TableLinkActions.isCyberpunk()
 			or (has(ActionAttack, "performRoll") and (has(CharWeaponManager, "buildAttackAction") or has(CharManager, "getWeaponAttackRollStructures")));
 	end);
 
@@ -1043,6 +1061,9 @@ function registerStandardKinds()
 		if TableLinkActions.isCypher() then
 			TableLinkActions.performCypherDamage(rActor, nodeWeapon);
 			return;
+		end
+		if TableLinkActions.isCyberpunk() then
+			return TableLinkCyberpunk.damage(rActor, nodeWeapon);
 		end
 		-- AD&D 2E: damage is per entry of the weapon's damagelist; a weapon rolls its first.
 		if has(WeaponManagerADND, "onDamageActionSingle") then
@@ -1076,6 +1097,7 @@ function registerStandardKinds()
 		end
 	end, function()
 		return has(ActionDamage, "getDamageAction") or TableLinkActions.isSwade() or has(WeaponManagerADND, "onDamageActionSingle") or TableLinkActions.isCypher()
+			or TableLinkActions.isCyberpunk()
 			or ((has(CharWeaponManager, "buildDamageAction") or has(CharManager, "getWeaponDamageRollStructures"))
 				and (has(ActionDamageD20, "performRoll") or has(ActionDamage, "performRoll")));
 	end);
@@ -1211,6 +1233,9 @@ function registerStandardKinds()
 			TableLinkActions.performCypherSkill(rActor, nodeSkill);
 			return;
 		end
+		if TableLinkActions.isCyberpunk() then
+			return TableLinkCyberpunk.skill(rActor, nodeSkill);
+		end
 		if TableLinkActions.isOSE() then
 			TableLinkActions.performOSESkill(rActor, nodeSkill);
 			return;
@@ -1232,7 +1257,10 @@ function registerStandardKinds()
 		else
 			ActionSkill.performRoll(nil, rActor, nodeSkill);
 		end
-	end, function() return has(ActionSkill, "performPCRoll") or has(ActionSkill, "performRoll") or TableLinkActions.isSwade() or TableLinkActions.isOSE(); end);
+	end, function()
+		return has(ActionSkill, "performPCRoll") or has(ActionSkill, "performRoll") or TableLinkActions.isSwade() or TableLinkActions.isOSE()
+			or TableLinkActions.isCyberpunk();
+	end);
 
 	-- Traveller (MGT2) "Misc Actions": a named roll of type Skill, Heal or Tactics.
 	TableLinkActions.registerKind("miscaction", function(rActor, tCmd)
@@ -1317,12 +1345,15 @@ function registerStandardKinds()
 			ActionInit.payCostAndRoll(nil, rActor, rAction);
 			return;
 		end
+		if TableLinkActions.isCyberpunk() then
+			return TableLinkCyberpunk.init(rActor);
+		end
 		if not has(ActionInit, "performRoll") and TableLinkActions.isOSE() then
 			RollManager.performRoll(nil, rActor, "init", { "d6" }, 0, "Initiative Roll"); -- OSE: d6, as its sheet
 			return;
 		end
 		ActionInit.performRoll(nil, rActor);
-	end, function() return has(ActionInit, "performRoll") or TableLinkActions.isOSE(); end);
+	end, function() return has(ActionInit, "performRoll") or TableLinkActions.isOSE() or TableLinkActions.isCyberpunk(); end);
 
 	-- Death saving throw (5E); Pathfinder 2E's recovery check while dying.
 	TableLinkActions.registerKind("death", function(rActor, _)
@@ -1330,12 +1361,15 @@ function registerStandardKinds()
 			ActionRecovery.performRoll(nil, rActor, {});   -- Cypher's recovery roll
 			return;
 		end
+		if TableLinkActions.isCyberpunk() then
+			return TableLinkCyberpunk.deathSave(rActor);
+		end
 		if has(ActionSave, "performDeathRoll") then
 			ActionSave.performDeathRoll(nil, rActor);
 		else
 			ActionRecovery.performRoll(nil, rActor, ActorManager.getCreatureNode(rActor));
 		end
-	end, function() return has(ActionSave, "performDeathRoll") or has(ActionRecovery, "performRoll"); end);
+	end, function() return has(ActionSave, "performDeathRoll") or has(ActionRecovery, "performRoll") or TableLinkActions.isCyberpunk(); end);
 
 	-- Any dice expression ("2d6+3"), e.g. a generic sheet field or a dice tray.
 	TableLinkActions.registerKind("dice", function(rActor, tCmd)

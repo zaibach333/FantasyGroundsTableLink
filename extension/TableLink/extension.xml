@@ -2,7 +2,7 @@
 <root version="3.0">
 	<properties>
 		<name>Feature: TableLink Player Devices</name>
-		<version>0.4.8</version>
+		<version>0.4.9</version>
 		<author>zaibach333</author>
 		<description>Lets players at a physical table use phones/tablets (Android, Windows, macOS, Linux) to view their character sheet, the combat tracker and chat, and to make rolls that the host resolves. Requires the TableLink Companion app on the host PC.</description>
 		<loadorder>70</loadorder>
@@ -15,6 +15,7 @@
 		<includefile source="xml/manualroll_entry.xml" />
 		<script name="TableLinkExport" file="scripts/tablelink_export.lua" />
 		<script name="TableLinkActions" file="scripts/tablelink_actions.lua" />
+		<script name="TableLinkCyberpunk" file="scripts/tablelink_cyberpunk.lua" />
 		<script name="TableLinkRR" file="scripts/tablelink_rr.lua" />
 		<script name="TableLinkLibrary" file="scripts/tablelink_library.lua" />
 		<script name="TableLinkWake" file="scripts/tablelink_wake.lua" />

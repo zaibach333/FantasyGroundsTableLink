@@ -19,7 +19,7 @@ GitHub releases have the player apps and the extension, plus a "Host" zip per GM
 ## GM setup (once)
 
 1. Copy `TableLink.ext` into FGU's `extensions` folder. In FGU, go to Settings → Data Folder → Open, and the `extensions` folder is inside it.
-2. In FGU's campaign launcher, tick **Feature: TableLink Player Devices** for your campaign. It works with any CoreRPG ruleset. D&D 5E, Starfinder and Traveller have full sheets; Savage Worlds, Pathfinder 2E, D&D 3.5E / Pathfinder 1E, Daggerheart, AD&D 2E, Old School Essentials and Cypher System (with Numenera and The Strange) have sheets that are included but not fully tested.
+2. In FGU's campaign launcher, tick **Feature: TableLink Player Devices** for your campaign. It works with any CoreRPG ruleset. D&D 5E, Starfinder and Traveller have full sheets; Savage Worlds, Pathfinder 2E, D&D 3.5E / Pathfinder 1E, Daggerheart, AD&D 2E, Old School Essentials, Cypher System (with Numenera and The Strange) and Cyberpunk RED have sheets that are included but not fully tested.
 3. Run the companion on the same computer as FGU:
    - **Windows:** double-click `FGUTableLink-Companion.exe`. If Windows Firewall asks, allow it on **private networks**.
    - **macOS:** in Terminal, run `xattr -d com.apple.quarantine FGUTableLink-Companion` once (it isn't notarized), then `./FGUTableLink-Companion`. The first time, macOS asks to allow **Accessibility** for Terminal. Turn it on under System Settings → Privacy & Security → **Accessibility**, or the Shift nudge can't reach FGU.
@@ -91,7 +91,7 @@ If the GM's companion is older than your app, a note in the chat says so. The FG
 - **Advantage and modifiers (5E):** the "Next roll" bar under the top bar has ADV, DIS, +2, +5, -2 and -5. These work like FGU's desktop buttons: what you select applies to your next roll and then clears.
 - **Your own dice:** tap the dice icon on the top bar. While it's filled in, a "Rolling your own dice" strip shows and your rolls ask you to type in your physical dice results. Tap it again to let FGU roll. On a pending roll, **Roll for me** lets FGU roll that one instead.
 - **Portraits:** character portraits and combat tracker tokens show when the image is on the GM's computer. Tokens from encrypted official modules don't show.
-- **Other rulesets:** D&D 5E, Starfinder and Traveller have full sheets. Savage Worlds, Pathfinder 2E, D&D 3.5E / Pathfinder 1E, Daggerheart, AD&D 2E, Old School Essentials and Cypher System (Numenera, The Strange) have sheets too; they're included but not fully tested, so tell us what doesn't work. Other rulesets get a generic sheet that finds weapons, powers, spells, abilities, saves and skills by itself, plus an "All data" tab.
+- **Other rulesets:** D&D 5E, Starfinder and Traveller have full sheets. Savage Worlds, Pathfinder 2E, D&D 3.5E / Pathfinder 1E, Daggerheart, AD&D 2E, Old School Essentials, Cypher System (Numenera, The Strange) and Cyberpunk RED have sheets too; they're included but not fully tested, so tell us what doesn't work. Other rulesets get a generic sheet that finds weapons, powers, spells, abilities, saves and skills by itself, plus an "All data" tab.
 
 ## Trying it without Fantasy Grounds
 

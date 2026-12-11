@@ -23,7 +23,7 @@
 local INBOX_FILE = "TableLink_inbox.json";
 local OUTBOX_FILE = "TableLink_outbox.json";
 local FORMAT_VERSION = 1;
-local EXTENSION_VERSION = "0.4.8";   -- same as extension.xml (tools/check_version.py checks)
+local EXTENSION_VERSION = "0.4.9";   -- same as extension.xml (tools/check_version.py checks)
 local MAX_EVENTS = 400;              -- events kept in the outbox journal
 local COMPANION_STALE_SECONDS = 60;  -- companion heartbeats every 15s
 
@@ -134,6 +134,19 @@ function getCampaignName()
 	return "";
 end
 
+-- This campaign's own id, made once and kept in FGU's per-campaign registry.
+-- Character paths (charsheet.id-00001) repeat in every campaign; the companion
+-- and the devices use this to tell them apart. "" if there is no registry.
+function getCampaignId()
+	if type(CampaignRegistry) ~= "table" then
+		return "";
+	end
+	if type(CampaignRegistry.tablelinkid) ~= "string" or CampaignRegistry.tablelinkid == "" then
+		CampaignRegistry.tablelinkid = TableLink.newSessionId();
+	end
+	return CampaignRegistry.tablelinkid;
+end
+
 function newSessionId()
 	local nTime = 0;
 	pcall(function() nTime = os.time(); end);
@@ -207,13 +220,15 @@ function flush()
 		return;
 	end
 	_bDirty = false;
-	-- The supported action kinds go in every write (not just the one-off "hello"
+	-- The campaign and the supported action kinds go in every write (not just the one-off "hello"
 	-- event, which can scroll out of the journal before a companion reads it).
 	local sOut = string.format(
-		'{"version":%d,"session":"%s","wakeups":%d,"lastseq":%d,"commandseq":%d,"inboxsession":"%s","ruleset":"%s","kinds":%s,"events":[%s]}',
+		'{"version":%d,"session":"%s","wakeups":%d,"lastseq":%d,"commandseq":%d,"inboxsession":"%s","ruleset":"%s","campaign":"%s","campaignid":"%s","kinds":%s,"events":[%s]}',
 		FORMAT_VERSION, _sSession or "", _nWakeups, _nEventSeq, _nLastCmdSeq,
 		(tostring(_sInboxSession or ""):gsub('[^%w%-]', '')),
-		(TableLink.getRuleset():gsub('[^%w%s%._%-]', '')), TableLink.getKindsJSON(), table.concat(_tEventJSON, ","));
+		(TableLink.getRuleset():gsub('[^%w%s%._%-]', '')),
+		(TableLink.getCampaignName():gsub('%c', ''):gsub('[\\"]', '\\%0')),
+		(TableLink.getCampaignId():gsub('[^%w%-]', '')), TableLink.getKindsJSON(), table.concat(_tEventJSON, ","));
 	local bOK, sErr = pcall(File.saveTextFile, File.getDataFolder() .. OUTBOX_FILE, sOut);
 	if not bOK then
 		TableLink.log("outbox write failed: " .. tostring(sErr));

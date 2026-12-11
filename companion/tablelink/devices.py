@@ -37,6 +37,7 @@ class DeviceRegistry:
         # The campaign the devices' claims belong to ('' until known): character
         # paths like charsheet.id-00001 mean someone else in another campaign.
         self.campaign = ""
+        self.campaign_id = ""   # its own id, when the extension sends one
         # Per campaign: companion key (its NPC record) -> character path.
         self.campaign_links: dict[str, dict[str, str]] = {}
         self.load()
@@ -52,6 +53,7 @@ class DeviceRegistry:
         try:
             doc = json.loads(self.path.read_text(encoding="utf-8"))
             self.campaign = str(doc.get("campaign") or "")
+            self.campaign_id = str(doc.get("campaign_id") or "")
             for camp, links in (doc.get("campaign_links") or {}).items():
                 self.campaign_links[str(camp)] = {str(k): str(v) for k, v in (links or {}).items()}
             if "campaign_links" not in doc:   # saved by an older version
@@ -69,6 +71,7 @@ class DeviceRegistry:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         doc = {"devices": [asdict(d) for d in self.devices.values()], "campaign": self.campaign,
+               "campaign_id": self.campaign_id,
                "campaign_links": {k: v for k, v in self.campaign_links.items() if v}}
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(doc, indent=1), encoding="utf-8")
@@ -120,18 +123,26 @@ class DeviceRegistry:
             self.links.pop(key, None)
         self.save()
 
-    def set_campaign(self, name: str) -> bool:
-        """FGU has this campaign loaded. Returns True when it differs from the
-        one the claims were made in: the caller then frees them."""
-        if not name or name == self.campaign:
-            return False
+    def set_campaign(self, name: str, campaign_id: str = "") -> bool:
+        """FGU has this campaign loaded. Returns True when it isn't (or may not
+        be) the one the claims were made in: the caller then frees them."""
         old = self.campaign
+        if campaign_id and self.campaign_id:
+            changed = campaign_id != self.campaign_id
+        else:
+            # By name. A campaign we can't name may be any: don't trust the claims.
+            changed = bool(old) and name != old
+        if campaign_id != self.campaign_id and (campaign_id or changed):
+            self.campaign_id = campaign_id
+            self.save()
+        if not name or name == old:
+            return changed
         if not old and self.campaign_links.get(""):
             # Links made before the campaign was known belong to this one.
             self.campaign_links[name] = {**self.campaign_links.pop(""), **self.campaign_links.get(name, {})}
         self.campaign = name
         self.save()
-        return bool(old)
+        return changed
 
     def holders(self, actor: str) -> list[str]:
         return [d.name for d in self.devices.values() if actor in d.actors]

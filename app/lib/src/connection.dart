@@ -10,7 +10,7 @@ import 'settings.dart';
 import 'tree.dart';
 
 /// This app's version (same as pubspec.yaml; tools/check_version.py checks).
-const appVersion = '0.4.8';
+const appVersion = '0.4.9';
 
 /// True when version [a] is older than [b] ("0.1.9" < "0.2.0").
 bool isOlderVersion(String a, String b) {
@@ -214,6 +214,10 @@ class TableLink extends ChangeNotifier {
   /// before the first status, or with an older companion).
   String? campaign;
 
+  /// The campaign's own id ('' from an older companion or extension): two
+  /// campaigns can look alike, so this decides when both sides have it.
+  String campaignId = '';
+
   Map<String, dynamic>? layoutPack;     // ruleset-specific pack, if any
   Map<String, dynamic>? genericPack;
   List<CharacterInfo> characters = [];
@@ -297,7 +301,7 @@ class TableLink extends ChangeNotifier {
     }
     Map<String, dynamic>? find(Object? n, int depth) {
       if (depth > 6) return null;
-      if (n is Map<String, dynamic> && n['type'] == 'hp' && n['wounds'] is String) return n;
+      if (n is Map<String, dynamic> && n['type'] == 'hp' && (n['wounds'] is String || n['current'] is String)) return n;
       final children = n is Map ? n.values : (n is List ? n : const []);
       for (final c in children) {
         final f = find(c, depth + 1);
@@ -378,15 +382,18 @@ class TableLink extends ChangeNotifier {
       if (tree is! Map<String, dynamic>) continue;
       if (_checkHealth(a, tree)) continue;
       final spec = hpSpecFor(a);
-      final wounds = numAt(tree, '${spec['wounds'] ?? ''}');
-      if (wounds == null) continue;
       final temp = numAt(tree, '${spec['temp'] ?? ''}') ?? 0;
       final total = numAt(tree, '${spec['total'] ?? ''}') ?? 0;
+      // Rulesets that store what's left (Cyberpunk RED) count as 0 - current
+      // here, so a new maximum isn't reported as damage.
+      final left = spec['current'] is String ? numAt(tree, '${spec['current']}') : null;
+      final wounds = left != null ? -left : numAt(tree, '${spec['wounds'] ?? ''}');
+      if (wounds == null) continue;
       final before = _hpSeen[a];
       _hpSeen[a] = (wounds: wounds, temp: temp);
       if (before == null) continue;
       final delta = (before.wounds - wounds) + (temp - before.temp);
-      if (delta != 0 && settings.hpPopups) _hpChanges.add(HpChange(a, delta, total - wounds, total, temp));
+      if (delta != 0 && settings.hpPopups) _hpChanges.add(HpChange(a, delta, left ?? total - wounds, total, temp));
     }
   }
 
@@ -451,6 +458,7 @@ class TableLink extends ChangeNotifier {
     if (full != address) {
       _forgetCampaign();   // another table: its images are other pictures
       campaign = null;
+      campaignId = '';
     }
     address = full;
     if (name != null && name.trim().isNotEmpty) settings.deviceName = name.trim();
@@ -474,6 +482,7 @@ class TableLink extends ChangeNotifier {
     if (settings.resumeAddress != address) {
       _forgetCampaign();
       campaign = null;
+      campaignId = '';
     }
     address = settings.resumeAddress;
     _retryDelay = 1;
@@ -708,7 +717,10 @@ class TableLink extends ChangeNotifier {
         for (final c in [...(m['list'] as List? ?? const []), ...(m['companions'] as List? ?? const [])]) {
           if (c is Map && '${c['token'] ?? ''}'.isNotEmpty) tokens['${c['path']}'] = '${c['token']}';
         }
-        if (_restorePending) {
+        if (!synced) {
+          // Still waiting for FGU: which campaign is loaded isn't known yet, so
+          // neither take characters back nor forget them.
+        } else if (_restorePending) {
           _restorePending = false;
           // Remembered again when the companion confirms the claims.
           if (!_restoreCharacters()) _rememberPlayed();
@@ -843,8 +855,10 @@ class TableLink extends ChangeNotifier {
         final c = '${s['campaign'] ?? ''}';
         // Another campaign: the same image keys (portrait_id-00001_token) and
         // record paths now mean other characters' pictures and records.
-        if (campaign != null && c != campaign) _forgetCampaign();
+        final id = '${s['campaign_id'] ?? ''}';
+        if ((campaign != null && c != campaign) || (campaignId.isNotEmpty && id != campaignId)) _forgetCampaign();
         campaign = c;
+        campaignId = id;
       }
       if (synced && !wasSynced) {
         // Images asked for before FGU was synced may have come back "missing".
@@ -874,7 +888,7 @@ class TableLink extends ChangeNotifier {
 
   /// Stay connected: what this device plays, to take back after a rejoin.
   void _rememberPlayed() {
-    if (_restorePending || !_welcomed || address.isEmpty) return;
+    if (_restorePending || !_welcomed || !synced || address.isEmpty) return;
     final before = settings.playedAt(address).actors;
     final now = <String, String>{};
     for (final a in actors) {
@@ -882,14 +896,18 @@ class TableLink extends ChangeNotifier {
       final info = characters.where((c) => c.path == a).firstOrNull;
       now[a] = info?.name ?? before[a] ?? '';
     }
-    settings.setPlayedAt(address, campaign ?? '', now);
+    settings.setPlayedAt(address, campaign ?? '', now, campaignId: campaignId);
   }
 
   /// Claims the characters this device played before, if they are still the
   /// same characters (same campaign and name) and nobody else took them.
   bool _restoreCharacters() {
     final played = settings.playedAt(address);
-    if (played.campaign.isNotEmpty && (campaign ?? '').isNotEmpty && played.campaign != campaign) return false;
+    if (played.campaignId.isNotEmpty && campaignId.isNotEmpty) {
+      if (played.campaignId != campaignId) return false;
+    } else if (played.campaign.isNotEmpty && (campaign ?? '').isNotEmpty && played.campaign != campaign) {
+      return false;
+    }
     var any = false;
     for (final e in played.actors.entries) {
       final c = characters.where((c) => c.path == e.key).firstOrNull;
@@ -946,9 +964,13 @@ class TableLink extends ChangeNotifier {
   int perform(String actor, Map<String, dynamic> action, String label, {List<String>? targets}) {
     tapFeedback();
     final t = targets ?? targetsOf(actor);
-    final keys = pendingKeys.toList();
-    showRoll(diceFor(actor, action, keys));
-    pendingKeys.clear();
+    // Actions that roll nothing show no dice and leave the modifiers for the next roll.
+    final rolls = !const {'reload', 'luck', 'loadammo'}.contains(action['kind']);
+    final keys = rolls ? pendingKeys.toList() : const <String>[];
+    if (rolls) {
+      showRoll(diceFor(actor, action, keys));
+      pendingKeys.clear();
+    }
     return _command({
       ...action,
       'type': 'perform',
@@ -1090,6 +1112,9 @@ class TableLink extends ChangeNotifier {
       return keys.any((k) => k == 'BOON' || k == 'BANE') ? [6, 6, 6] : [6, 6];
     }
     if (kind == 'damage') return [6];
+    if (ruleset.toLowerCase().startsWith('cyberpunk')) {
+      return '${action['sub'] ?? ''}'.endsWith('damage') ? [6] : [10];
+    }
     return keys.any((k) => k == 'ADV' || k == 'DIS') ? [20, 20] : [20];
   }
 
@@ -1111,7 +1136,10 @@ class TableLink extends ChangeNotifier {
       }
     }
 
-    walk(getNode(trees[actor], node.substring(actor.length + 1)), 0);
+    final record = getNode(trees[actor], node.substring(actor.length + 1));
+    // Cyberpunk RED: the dice are on the weapon itself, autofire's apart.
+    final own = getNode(record, damageDiceField(record));
+    walk(leafType(own) == 'dice' ? own : record, 0);
     return out.length > 8 ? out.sublist(0, 8) : out;
   }
 

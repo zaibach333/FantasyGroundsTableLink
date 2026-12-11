@@ -1,0 +1,2279 @@
+{
+  "id": "cyberpunkred",
+  "name": "Cyberpunk RED",
+  "version": 1,
+  "rulesets": [
+    "CyberpunkRED"
+  ],
+  "modifiers": [
+    {
+      "key": "PLUS1",
+      "label": "+1"
+    },
+    {
+      "key": "PLUS2",
+      "label": "+2"
+    },
+    {
+      "key": "PLUS4",
+      "label": "+4"
+    },
+    {
+      "key": "MINUS1",
+      "label": "-1"
+    },
+    {
+      "key": "MINUS2",
+      "label": "-2"
+    },
+    {
+      "key": "MINUS4",
+      "label": "-4"
+    }
+  ],
+  "header": {
+    "name": "name",
+    "token": "token",
+    "subtitle": [
+      {
+        "path": "rolesLevelsString"
+      }
+    ],
+    "stats": [
+      {
+        "label": "HP",
+        "type": "hp",
+        "total": "hpMax",
+        "current": "hpCurrent",
+        "maxEditable": false
+      },
+      {
+        "label": "SP head",
+        "highest": {
+          "path": "inventorylist",
+          "field": "sp",
+          "filter": [
+            {
+              "field": "gearType",
+              "equals": "item_armor"
+            },
+            {
+              "field": "carried",
+              "equals": 0
+            },
+            {
+              "field": "armorType",
+              "equals": [
+                "head",
+                ""
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "label": "SP body",
+        "highest": {
+          "path": "inventorylist",
+          "field": "sp",
+          "filter": [
+            {
+              "field": "gearType",
+              "equals": "item_armor"
+            },
+            {
+              "field": "carried",
+              "equals": 0
+            },
+            {
+              "field": "armorType",
+              "equals": "body"
+            }
+          ]
+        }
+      },
+      {
+        "label": "LUCK",
+        "path": "luckCurrent",
+        "max": "luckMax"
+      },
+      {
+        "label": "Humanity",
+        "path": "humanityCurrent",
+        "max": "humanityMax"
+      },
+      {
+        "label": "Initiative",
+        "path": "refCurrent",
+        "format": "signed",
+        "action": {
+          "kind": "init"
+        }
+      },
+      {
+        "label": "Death save",
+        "path": "deathSave",
+        "action": {
+          "kind": "death"
+        }
+      }
+    ]
+  },
+  "tabs": [
+    {
+      "id": "combat",
+      "title": "Combat",
+      "icon": "swords",
+      "widgets": [
+        {
+          "type": "stats",
+          "title": "Next check",
+          "items": [
+            {
+              "label": "Spend LUCK",
+              "path": "luckBonus",
+              "format": "signed",
+              "always": true,
+              "ask": "LUCK points to add to your next check.",
+              "action": {
+                "kind": "luck"
+              }
+            },
+            {
+              "label": "Aim at",
+              "path": "targetArea",
+              "always": true,
+              "choices": [
+                {
+                  "value": "",
+                  "label": "Body (normal)"
+                },
+                {
+                  "value": "head",
+                  "label": "Head (-8)"
+                },
+                {
+                  "value": "hand",
+                  "label": "Held item (-8)"
+                },
+                {
+                  "value": "leg",
+                  "label": "Leg (-8)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "title": "Weapons",
+          "path": "inventorylist",
+          "sort": "name",
+          "filter": [
+            {
+              "field": "gearType",
+              "equals": [
+                "item_ranged",
+                "item_melee"
+              ]
+            },
+            {
+              "field": "carried",
+              "equals": 0
+            }
+          ],
+          "row": {
+            "title": "name",
+            "subtitle": "quality",
+            "buttons": [
+              {
+                "label": "Attack",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}"
+                },
+                "drag": true,
+                "ifField": "weaponSkill"
+              },
+              {
+                "label": "At range",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}"
+                },
+                "drag": false,
+                "pick": {
+                  "title": "Range",
+                  "as": "range",
+                  "choices": [
+                    {
+                      "value": "0to6",
+                      "label": "0–6 m",
+                      "number": "dv0to6"
+                    },
+                    {
+                      "value": "7to12",
+                      "label": "7–12 m",
+                      "number": "dv7to12"
+                    },
+                    {
+                      "value": "13to25",
+                      "label": "13–25 m",
+                      "number": "dv13to25"
+                    },
+                    {
+                      "value": "26to50",
+                      "label": "26–50 m",
+                      "number": "dv26to50"
+                    },
+                    {
+                      "value": "51to100",
+                      "label": "51–100 m",
+                      "number": "dv51to100"
+                    },
+                    {
+                      "value": "101to200",
+                      "label": "101–200 m",
+                      "number": "dv101to200"
+                    },
+                    {
+                      "value": "201to400",
+                      "label": "201–400 m",
+                      "number": "dv201to400"
+                    },
+                    {
+                      "value": "401to800",
+                      "label": "401–800 m",
+                      "number": "dv401to800"
+                    }
+                  ]
+                },
+                "if": [
+                  {
+                    "field": "gearType",
+                    "equals": "item_ranged"
+                  },
+                  {
+                    "field": "weaponSkill",
+                    "not": [
+                      "",
+                      "autofire"
+                    ]
+                  }
+                ]
+              },
+              {
+                "label": "Autofire",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}",
+                  "sub": "autofire"
+                },
+                "drag": true,
+                "if": [
+                  {
+                    "field": "gearType",
+                    "equals": "item_ranged"
+                  },
+                  {
+                    "field": "hasAutofire",
+                    "min": 1
+                  }
+                ]
+              },
+              {
+                "label": "Autofire at range",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}",
+                  "sub": "autofire"
+                },
+                "drag": false,
+                "pick": {
+                  "title": "Range",
+                  "as": "range",
+                  "choices": [
+                    {
+                      "value": "0to6",
+                      "label": "0–6 m",
+                      "number": "af0to6"
+                    },
+                    {
+                      "value": "7to12",
+                      "label": "7–12 m",
+                      "number": "af7to12"
+                    },
+                    {
+                      "value": "13to25",
+                      "label": "13–25 m",
+                      "number": "af13to25"
+                    },
+                    {
+                      "value": "26to50",
+                      "label": "26–50 m",
+                      "number": "af26to50"
+                    },
+                    {
+                      "value": "51to100",
+                      "label": "51–100 m",
+                      "number": "af51to100"
+                    }
+                  ]
+                },
+                "if": [
+                  {
+                    "field": "gearType",
+                    "equals": "item_ranged"
+                  },
+                  {
+                    "field": "hasAutofire",
+                    "min": 1
+                  }
+                ]
+              },
+              {
+                "label": "Suppressive",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}",
+                  "sub": "suppressive"
+                },
+                "drag": true,
+                "if": [
+                  {
+                    "field": "gearType",
+                    "equals": "item_ranged"
+                  },
+                  {
+                    "field": "hasSuppFire",
+                    "min": 1
+                  }
+                ]
+              },
+              {
+                "label": "Damage",
+                "icon": "burst",
+                "action": {
+                  "kind": "damage",
+                  "node": "{node}"
+                },
+                "drag": true
+              },
+              {
+                "label": "Reload",
+                "icon": "effect",
+                "action": {
+                  "kind": "reload",
+                  "node": "{node}"
+                },
+                "drag": false,
+                "if": {
+                  "field": "gearType",
+                  "equals": "item_ranged"
+                }
+              }
+            ],
+            "counter": {
+              "label": "Ammo",
+              "left": "ammo",
+              "max": "magSize",
+              "hideIfMaxZero": true
+            },
+            "pickers": [
+              {
+                "label": "Loaded",
+                "path": "ammoCycler",
+                "choices": [
+                  {
+                    "value": "",
+                    "label": "-"
+                  }
+                ],
+                "choicesFrom": {
+                  "path": "inventorylist",
+                  "filter": [
+                    {
+                      "field": "gearType",
+                      "equals": "item_ammo"
+                    },
+                    {
+                      "field": "carried",
+                      "equals": 0
+                    }
+                  ]
+                },
+                "action": {
+                  "kind": "loadammo",
+                  "node": "{node}"
+                },
+                "if": {
+                  "field": "gearType",
+                  "equals": "item_ranged"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Cyberware weapons",
+          "records": [
+            "neuralCyberware.*.linkedWeapon",
+            "chipware.*.linkedWeapon",
+            "lEyeCyberware.*.linkedWeapon",
+            "rEyeCyberware.*.linkedWeapon",
+            "audioCyberware.*.linkedWeapon",
+            "internalCyberware.*.linkedWeapon",
+            "externalCyberware.*.linkedWeapon",
+            "lArmCyberware.*.linkedWeapon",
+            "lCyberfingers.*.linkedWeapon",
+            "rArmCyberware.*.linkedWeapon",
+            "rCyberfingers.*.linkedWeapon",
+            "lLegCyberware.*.linkedWeapon",
+            "rLegCyberware.*.linkedWeapon",
+            "fashionware.*.linkedWeapon",
+            "borgware.*.linkedWeapon",
+            "gearCyberware.*.linkedWeapon"
+          ],
+          "filter": {
+            "field": "gearType",
+            "equals": [
+              "item_ranged",
+              "item_melee"
+            ]
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "quality",
+            "buttons": [
+              {
+                "label": "Attack",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}"
+                },
+                "drag": true,
+                "ifField": "weaponSkill"
+              },
+              {
+                "label": "At range",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}"
+                },
+                "drag": false,
+                "pick": {
+                  "title": "Range",
+                  "as": "range",
+                  "choices": [
+                    {
+                      "value": "0to6",
+                      "label": "0–6 m",
+                      "number": "dv0to6"
+                    },
+                    {
+                      "value": "7to12",
+                      "label": "7–12 m",
+                      "number": "dv7to12"
+                    },
+                    {
+                      "value": "13to25",
+                      "label": "13–25 m",
+                      "number": "dv13to25"
+                    },
+                    {
+                      "value": "26to50",
+                      "label": "26–50 m",
+                      "number": "dv26to50"
+                    },
+                    {
+                      "value": "51to100",
+                      "label": "51–100 m",
+                      "number": "dv51to100"
+                    },
+                    {
+                      "value": "101to200",
+                      "label": "101–200 m",
+                      "number": "dv101to200"
+                    },
+                    {
+                      "value": "201to400",
+                      "label": "201–400 m",
+                      "number": "dv201to400"
+                    },
+                    {
+                      "value": "401to800",
+                      "label": "401–800 m",
+                      "number": "dv401to800"
+                    }
+                  ]
+                },
+                "if": [
+                  {
+                    "field": "gearType",
+                    "equals": "item_ranged"
+                  },
+                  {
+                    "field": "weaponSkill",
+                    "not": [
+                      "",
+                      "autofire"
+                    ]
+                  }
+                ]
+              },
+              {
+                "label": "Autofire",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}",
+                  "sub": "autofire"
+                },
+                "drag": true,
+                "if": [
+                  {
+                    "field": "gearType",
+                    "equals": "item_ranged"
+                  },
+                  {
+                    "field": "hasAutofire",
+                    "min": 1
+                  }
+                ]
+              },
+              {
+                "label": "Autofire at range",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}",
+                  "sub": "autofire"
+                },
+                "drag": false,
+                "pick": {
+                  "title": "Range",
+                  "as": "range",
+                  "choices": [
+                    {
+                      "value": "0to6",
+                      "label": "0–6 m",
+                      "number": "af0to6"
+                    },
+                    {
+                      "value": "7to12",
+                      "label": "7–12 m",
+                      "number": "af7to12"
+                    },
+                    {
+                      "value": "13to25",
+                      "label": "13–25 m",
+                      "number": "af13to25"
+                    },
+                    {
+                      "value": "26to50",
+                      "label": "26–50 m",
+                      "number": "af26to50"
+                    },
+                    {
+                      "value": "51to100",
+                      "label": "51–100 m",
+                      "number": "af51to100"
+                    }
+                  ]
+                },
+                "if": [
+                  {
+                    "field": "gearType",
+                    "equals": "item_ranged"
+                  },
+                  {
+                    "field": "hasAutofire",
+                    "min": 1
+                  }
+                ]
+              },
+              {
+                "label": "Suppressive",
+                "icon": "target",
+                "action": {
+                  "kind": "attack",
+                  "node": "{node}",
+                  "sub": "suppressive"
+                },
+                "drag": true,
+                "if": [
+                  {
+                    "field": "gearType",
+                    "equals": "item_ranged"
+                  },
+                  {
+                    "field": "hasSuppFire",
+                    "min": 1
+                  }
+                ]
+              },
+              {
+                "label": "Damage",
+                "icon": "burst",
+                "action": {
+                  "kind": "damage",
+                  "node": "{node}"
+                },
+                "drag": true
+              },
+              {
+                "label": "Reload",
+                "icon": "effect",
+                "action": {
+                  "kind": "reload",
+                  "node": "{node}"
+                },
+                "drag": false,
+                "if": {
+                  "field": "gearType",
+                  "equals": "item_ranged"
+                }
+              }
+            ],
+            "counter": {
+              "label": "Ammo",
+              "left": "ammo",
+              "max": "magSize",
+              "hideIfMaxZero": true
+            },
+            "pickers": [
+              {
+                "label": "Loaded",
+                "path": "ammoCycler",
+                "choices": [
+                  {
+                    "value": "",
+                    "label": "-"
+                  }
+                ],
+                "choicesFrom": {
+                  "path": "inventorylist",
+                  "filter": [
+                    {
+                      "field": "gearType",
+                      "equals": "item_ammo"
+                    },
+                    {
+                      "field": "carried",
+                      "equals": 0
+                    }
+                  ]
+                },
+                "action": {
+                  "kind": "loadammo",
+                  "node": "{node}"
+                },
+                "if": {
+                  "field": "gearType",
+                  "equals": "item_ranged"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Moves",
+          "path": "miscOptions",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "selectedSkill",
+            "buttons": [
+              {
+                "label": "Roll",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprmove",
+                  "node": "{node}"
+                },
+                "drag": true,
+                "ifField": "selectedSkill",
+                "if": {
+                  "field": "isSave",
+                  "not": 1
+                }
+              },
+              {
+                "label": "Save",
+                "icon": "shield",
+                "action": {
+                  "kind": "cprmove",
+                  "node": "{node}"
+                },
+                "drag": true,
+                "if": {
+                  "field": "isSave",
+                  "equals": 1
+                }
+              },
+              {
+                "label": "Damage",
+                "icon": "burst",
+                "action": {
+                  "kind": "damage",
+                  "node": "{node}"
+                },
+                "drag": true,
+                "ifField": "dmg",
+                "if": {
+                  "field": "isFlatDamage",
+                  "not": 1
+                }
+              },
+              {
+                "label": "BODY damage",
+                "icon": "burst",
+                "action": {
+                  "kind": "damage",
+                  "node": "{node}"
+                },
+                "drag": true,
+                "dice": "none",
+                "if": {
+                  "field": "isFlatDamage",
+                  "equals": 1
+                }
+              },
+              {
+                "label": "Critical injury",
+                "icon": "burst",
+                "action": {
+                  "kind": "cprmove",
+                  "node": "{node}",
+                  "sub": "critical"
+                },
+                "drag": true,
+                "if": {
+                  "field": "critDmg",
+                  "equals": 1
+                }
+              },
+              {
+                "label": "Effect",
+                "icon": "effect",
+                "action": {
+                  "kind": "cprmove",
+                  "node": "{node}",
+                  "sub": "effect"
+                },
+                "drag": true,
+                "ifField": "effectPattern"
+              }
+            ],
+            "description": "notes"
+          }
+        },
+        {
+          "type": "stats",
+          "title": "Throw",
+          "items": [
+            {
+              "label": "Throw",
+              "always": true,
+              "action": {
+                "kind": "throw"
+              }
+            },
+            {
+              "label": "Throw damage",
+              "always": true,
+              "action": {
+                "kind": "throw",
+                "sub": "damage"
+              }
+            },
+            {
+              "label": "Grenade / ammo",
+              "path": "throwAmmoCycler",
+              "always": true,
+              "choices": [
+                {
+                  "value": "",
+                  "label": "-"
+                }
+              ],
+              "choicesFrom": {
+                "path": "inventorylist",
+                "filter": [
+                  {
+                    "field": "gearType",
+                    "equals": "item_ammo"
+                  },
+                  {
+                    "field": "carried",
+                    "equals": 0
+                  }
+                ]
+              },
+              "action": {
+                "kind": "loadammo"
+              }
+            },
+            {
+              "label": "Range",
+              "path": "throwRange",
+              "always": true,
+              "choices": [
+                {
+                  "value": "",
+                  "label": "-"
+                },
+                {
+                  "value": "auto",
+                  "label": "From the map"
+                },
+                {
+                  "value": "dv0to6",
+                  "label": "0 to 6 m"
+                },
+                {
+                  "value": "dv7to12",
+                  "label": "7 to 12 m"
+                },
+                {
+                  "value": "dv13to25",
+                  "label": "13 to 25 m"
+                },
+                {
+                  "value": "throwDV",
+                  "label": "Custom DV"
+                }
+              ]
+            },
+            {
+              "label": "Custom DV",
+              "path": "throwDV",
+              "editable": true
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "title": "Armor",
+          "path": "inventorylist",
+          "sort": "armorType",
+          "filter": [
+            {
+              "field": "gearType",
+              "equals": "item_armor"
+            },
+            {
+              "field": "carried",
+              "equals": 0
+            }
+          ],
+          "row": {
+            "title": "name",
+            "subtitle": "armorType",
+            "value": "sp",
+            "valueEditable": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Critical injuries",
+          "path": "criticalInjuries",
+          "compact": true,
+          "row": {
+            "title": "name"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Addictions",
+          "path": "addictions",
+          "compact": true,
+          "row": {
+            "title": "name"
+          }
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "title": "Skills",
+      "icon": "skills",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Skills",
+          "path": "skillsCol.*.listSkillSpecifics",
+          "children": "listSubSkillSpecifics",
+          "groupName": "groupField",
+          "sort": "skillName",
+          "row": {
+            "title": "skillName",
+            "subtitle": "skillAbility",
+            "value": "skillBase",
+            "tap": {
+              "kind": "skill",
+              "node": "{node}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "role",
+      "title": "Role",
+      "icon": "star",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Interface",
+          "path": "classes",
+          "filter": {
+            "field": "classType",
+            "equals": "class_netrunner"
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "abilityName",
+            "value": "rank",
+            "buttons": [
+              {
+                "label": "General",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "general"
+                },
+                "drag": false
+              },
+              {
+                "label": "Scanner",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "scanner"
+                },
+                "drag": false
+              },
+              {
+                "label": "Backdoor",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "backdoor"
+                },
+                "drag": false
+              },
+              {
+                "label": "Cloak",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "cloak"
+                },
+                "drag": false
+              },
+              {
+                "label": "Control",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "control"
+                },
+                "drag": false
+              },
+              {
+                "label": "Eye-Dee",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "eyedee"
+                },
+                "drag": false
+              },
+              {
+                "label": "Pathfinder",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "pathfinder"
+                },
+                "drag": false
+              },
+              {
+                "label": "Slide",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "slide"
+                },
+                "drag": true
+              },
+              {
+                "label": "Virus",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "virus"
+                },
+                "drag": false
+              },
+              {
+                "label": "Zap",
+                "icon": "target",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "zap"
+                },
+                "drag": true
+              },
+              {
+                "label": "Zap damage",
+                "icon": "burst",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "zapdamage"
+                },
+                "drag": true,
+                "dice": "zapDmg"
+              },
+              {
+                "label": "Encounter ICE",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "ice"
+                },
+                "drag": true
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Programs & quickhacks",
+          "path": "classes.*.linkedCyberdeck.programsHardware",
+          "sort": "name",
+          "filter": {
+            "field": "classType",
+            "equals": [
+              "anti_personnel",
+              "anti_program",
+              "quickhack"
+            ]
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "classType",
+            "values": [
+              {
+                "label": "ATK",
+                "path": "atk"
+              },
+              {
+                "label": "DEF",
+                "path": "def"
+              },
+              {
+                "label": "DV",
+                "path": "quickDv"
+              }
+            ],
+            "buttons": [
+              {
+                "label": "Use",
+                "icon": "target",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "use"
+                },
+                "drag": true
+              },
+              {
+                "label": "Damage",
+                "icon": "burst",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "damage"
+                },
+                "drag": true,
+                "ifField": "dmg",
+                "dice": "dmg"
+              }
+            ],
+            "counter": {
+              "label": "REZ",
+              "left": "rez",
+              "max": "maxRez",
+              "hideIfMaxZero": true
+            }
+          }
+        },
+        {
+          "type": "list",
+          "title": "Other programs & hardware",
+          "path": "classes.*.linkedCyberdeck.programsHardware",
+          "sort": "name",
+          "filter": {
+            "field": "classType",
+            "equals": [
+              "booster",
+              "defender",
+              "hardware"
+            ]
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "classType",
+            "values": [
+              {
+                "label": "DEF",
+                "path": "def"
+              },
+              {
+                "label": "REZ",
+                "path": "rez"
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Charismatic Impact",
+          "path": "classes",
+          "filter": {
+            "field": "classType",
+            "equals": "class_rockerboy"
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "abilityName",
+            "value": "rank",
+            "buttons": [
+              {
+                "label": "Single fan",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "single"
+                },
+                "drag": false
+              },
+              {
+                "label": "Small group",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "group"
+                },
+                "drag": false
+              },
+              {
+                "label": "Huge group",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "huge"
+                },
+                "drag": false
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Medicine",
+          "path": "classes",
+          "filter": {
+            "field": "classType",
+            "equals": "class_medtech"
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "abilityName",
+            "value": "rank",
+            "buttons": [
+              {
+                "label": "Surgery",
+                "icon": "heal",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "surgery"
+                },
+                "drag": false
+              },
+              {
+                "label": "Medical Tech",
+                "icon": "heal",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "medtech"
+                },
+                "drag": false
+              },
+              {
+                "label": "Synthesize",
+                "icon": "heal",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "synthesis"
+                },
+                "drag": false
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Credibility",
+          "path": "classes",
+          "filter": {
+            "field": "classType",
+            "equals": "class_media"
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "abilityName",
+            "value": "rank",
+            "buttons": [
+              {
+                "label": "Passive rumor",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "passive"
+                },
+                "drag": false
+              },
+              {
+                "label": "Active rumor",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "active"
+                },
+                "drag": false
+              },
+              {
+                "label": "Believability",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "believability"
+                },
+                "drag": false
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Operator",
+          "path": "classes",
+          "filter": {
+            "field": "classType",
+            "equals": "class_fixer"
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "abilityName",
+            "value": "rank",
+            "buttons": [
+              {
+                "label": "Haggle",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "haggle"
+                },
+                "drag": false
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Backup",
+          "path": "classes",
+          "filter": {
+            "field": "classType",
+            "equals": "class_lawman"
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "abilityName",
+            "value": "rank",
+            "buttons": [
+              {
+                "label": "Call backup",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "backup"
+                },
+                "drag": false
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Maker",
+          "path": "classes",
+          "filter": {
+            "field": "classType",
+            "equals": "class_tech"
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "abilityName",
+            "value": "rank",
+            "buttons": [
+              {
+                "label": "Field expertise",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "field"
+                },
+                "drag": false,
+                "pick": {
+                  "title": "Tech skill",
+                  "as": "skill",
+                  "choices": [
+                    {
+                      "value": "basictech",
+                      "label": "Basic Tech"
+                    },
+                    {
+                      "value": "cybertech",
+                      "label": "Cybertech"
+                    },
+                    {
+                      "value": "electronics/securitytech",
+                      "label": "Electronics/Security Tech"
+                    },
+                    {
+                      "value": "weaponstech",
+                      "label": "Weaponstech"
+                    },
+                    {
+                      "value": "landvehicletech",
+                      "label": "Land Vehicle Tech"
+                    },
+                    {
+                      "value": "seavehicletech",
+                      "label": "Sea Vehicle Tech"
+                    },
+                    {
+                      "value": "airvehicletech",
+                      "label": "Air Vehicle Tech"
+                    }
+                  ]
+                }
+              },
+              {
+                "label": "Upgrade",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "upgrade"
+                },
+                "drag": false
+              },
+              {
+                "label": "Fabricate",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "fabricate"
+                },
+                "drag": false
+              },
+              {
+                "label": "Invent",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "invent"
+                },
+                "drag": false
+              }
+            ],
+            "values": [
+              {
+                "label": "Field",
+                "path": "fieldExpRank"
+              },
+              {
+                "label": "Upgrade",
+                "path": "upgExpRank"
+              },
+              {
+                "label": "Fabrication",
+                "path": "fabExpRank"
+              },
+              {
+                "label": "Invention",
+                "path": "invExpRank"
+              }
+            ],
+            "pickers": [
+              {
+                "label": "Item's skill",
+                "path": "repairSkill",
+                "choices": [
+                  {
+                    "value": "basictech",
+                    "label": "Basic Tech"
+                  },
+                  {
+                    "value": "cybertech",
+                    "label": "Cybertech"
+                  },
+                  {
+                    "value": "electronics/securitytech",
+                    "label": "Electronics/Security Tech"
+                  },
+                  {
+                    "value": "weaponstech",
+                    "label": "Weaponstech"
+                  },
+                  {
+                    "value": "landvehicletech",
+                    "label": "Land Vehicle Tech"
+                  },
+                  {
+                    "value": "seavehicletech",
+                    "label": "Sea Vehicle Tech"
+                  },
+                  {
+                    "value": "",
+                    "label": "Air Vehicle Tech"
+                  }
+                ]
+              },
+              {
+                "label": "Item's price",
+                "path": "priceCat",
+                "choices": [
+                  {
+                    "value": "",
+                    "label": "Cheap/Everyday"
+                  },
+                  {
+                    "value": "costlyDV",
+                    "label": "Costly"
+                  },
+                  {
+                    "value": "premiumDV",
+                    "label": "Premium"
+                  },
+                  {
+                    "value": "expensiveDV",
+                    "label": "Expensive"
+                  },
+                  {
+                    "value": "vExpensiveDV",
+                    "label": "Very Expensive"
+                  },
+                  {
+                    "value": "luxuryDV",
+                    "label": "Luxury"
+                  },
+                  {
+                    "value": "sLuxuryDV",
+                    "label": "Super Luxury"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Teamwork",
+          "path": "classes",
+          "filter": {
+            "field": "classType",
+            "equals": "class_exec"
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "abilityName",
+            "value": "rank",
+            "buttons": []
+          }
+        },
+        {
+          "type": "list",
+          "title": "Moto",
+          "path": "classes",
+          "filter": {
+            "field": "classType",
+            "equals": "class_nomad"
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "abilityName",
+            "value": "rank",
+            "buttons": []
+          }
+        },
+        {
+          "type": "list",
+          "title": "Combat Awareness",
+          "path": "classes",
+          "filter": {
+            "field": "classType",
+            "equals": "class_solo"
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "abilityName",
+            "value": "rank",
+            "buttons": [],
+            "values": [
+              {
+                "label": "Damage deflection",
+                "path": "damCurr"
+              },
+              {
+                "label": "Fumble recovery",
+                "path": "fumbCurr"
+              },
+              {
+                "label": "Initiative reaction",
+                "path": "initCurr"
+              },
+              {
+                "label": "Precision attack",
+                "path": "precCurr"
+              },
+              {
+                "label": "Spot weakness",
+                "path": "weakCurr"
+              },
+              {
+                "label": "Threat detection",
+                "path": "threatCurr"
+              }
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Roles",
+          "path": "classes",
+          "filter": {
+            "field": "classType",
+            "equals": [
+              "",
+              "class_custom",
+              "class_elf",
+              "class_other"
+            ]
+          },
+          "row": {
+            "title": "name",
+            "subtitle": "abilityName",
+            "value": "rank"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Role abilities",
+          "path": "classes.*.abilities",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "skill",
+            "buttons": [
+              {
+                "label": "Roll",
+                "icon": "dice",
+                "action": {
+                  "kind": "cprrole",
+                  "node": "{node}",
+                  "sub": "roll"
+                },
+                "drag": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stats",
+      "title": "Stats",
+      "icon": "person",
+      "widgets": [
+        {
+          "type": "stats",
+          "title": "Stats",
+          "items": [
+            {
+              "label": "INT",
+              "path": "intCurrent"
+            },
+            {
+              "label": "REF",
+              "path": "refCurrent"
+            },
+            {
+              "label": "DEX",
+              "path": "dexCurrent"
+            },
+            {
+              "label": "TECH",
+              "path": "techCurrent"
+            },
+            {
+              "label": "COOL",
+              "path": "coolCurrent"
+            },
+            {
+              "label": "WILL",
+              "path": "willCurrent"
+            },
+            {
+              "label": "MOVE",
+              "path": "moveCurrent"
+            },
+            {
+              "label": "BODY",
+              "path": "bodyCurrent"
+            },
+            {
+              "label": "EMP",
+              "path": "empCurrent"
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Reputation",
+          "items": [
+            {
+              "label": "Reputation",
+              "path": "reputation",
+              "always": true,
+              "action": {
+                "kind": "reputation"
+              }
+            },
+            {
+              "label": "Facedown",
+              "always": true,
+              "action": {
+                "kind": "reputation",
+                "sub": "facedown"
+              }
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Condition",
+          "items": [
+            {
+              "label": "LUCK",
+              "path": "luckCurrent",
+              "max": "luckMax",
+              "editable": true
+            },
+            {
+              "label": "Humanity",
+              "path": "humanityCurrent",
+              "max": "humanityMax",
+              "editable": true
+            },
+            {
+              "label": "Seriously wounded below",
+              "path": "hpSerious"
+            },
+            {
+              "label": "Death save",
+              "path": "deathSave",
+              "editable": true
+            },
+            {
+              "label": "Improvement points",
+              "path": "impPointsCurr",
+              "editable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cyberware",
+      "title": "Cyberware",
+      "icon": "effect",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Neural Link",
+          "path": "neuralCyberware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Chipware",
+          "path": "chipware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Left cybereye",
+          "path": "lEyeCyberware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Right cybereye",
+          "path": "rEyeCyberware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Cyberaudio",
+          "path": "audioCyberware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Internal",
+          "path": "internalCyberware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "External",
+          "path": "externalCyberware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Left arm",
+          "path": "lArmCyberware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Left cyberfingers",
+          "path": "lCyberfingers",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Right arm",
+          "path": "rArmCyberware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Right cyberfingers",
+          "path": "rCyberfingers",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Left leg",
+          "path": "lLegCyberware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Right leg",
+          "path": "rLegCyberware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Fashionware",
+          "path": "fashionware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Borgware",
+          "path": "borgware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        },
+        {
+          "type": "list",
+          "title": "Other cyberware",
+          "path": "gearCyberware",
+          "sort": "name",
+          "row": {
+            "title": "name",
+            "subtitle": "cyberEffect",
+            "description": "notes"
+          }
+        }
+      ]
+    },
+    {
+      "id": "gear",
+      "title": "Gear",
+      "icon": "backpack",
+      "widgets": [
+        {
+          "type": "list",
+          "title": "Money",
+          "path": "coins",
+          "compact": true,
+          "row": {
+            "title": "name",
+            "value": "amount",
+            "valueEditable": true
+          }
+        },
+        {
+          "type": "list",
+          "title": "Weapons & armor",
+          "path": "inventorylist",
+          "sort": "name",
+          "filter": {
+            "field": "gearType",
+            "equals": [
+              "item_ranged",
+              "item_melee",
+              "item_armor"
+            ]
+          },
+          "row": {
+            "title": "name",
+            "value": "count",
+            "valueEditable": true,
+            "details": true,
+            "carried": "carried",
+            "carriedDefault": 1,
+            "carriedStates": [
+              "Equipped",
+              "Carried",
+              "Not carried"
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Ammo",
+          "path": "inventorylist",
+          "sort": "name",
+          "filter": {
+            "field": "gearType",
+            "equals": "item_ammo"
+          },
+          "row": {
+            "title": "name",
+            "value": "count",
+            "valueEditable": true,
+            "details": true,
+            "carried": "carried",
+            "carriedDefault": 1,
+            "carriedStates": [
+              "Equipped",
+              "Carried",
+              "Not carried"
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Other gear",
+          "path": "inventorylist",
+          "sort": "name",
+          "filter": {
+            "field": "gearType",
+            "not": [
+              "item_ranged",
+              "item_melee",
+              "item_armor",
+              "item_ammo"
+            ]
+          },
+          "row": {
+            "title": "name",
+            "value": "count",
+            "valueEditable": true,
+            "details": true,
+            "carried": "carried",
+            "carriedDefault": 1,
+            "carriedStates": [
+              "Equipped",
+              "Carried",
+              "Not carried"
+            ]
+          }
+        },
+        {
+          "type": "loot",
+          "title": "Party loot"
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "title": "Notes",
+      "icon": "notes",
+      "widgets": [
+        {
+          "type": "field",
+          "title": "Aliases",
+          "path": "aliases",
+          "editable": true
+        },
+        {
+          "type": "field",
+          "title": "Notes",
+          "path": "formattedNotes",
+          "multiline": true,
+          "editable": true
+        },
+        {
+          "type": "list",
+          "title": "Languages",
+          "path": "languagelist",
+          "sort": "name",
+          "compact": true,
+          "row": {
+            "title": "name"
+          }
+        },
+        {
+          "type": "stats",
+          "title": "Lifestyle",
+          "items": [
+            {
+              "label": "Housing",
+              "path": "housing",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Rent",
+              "path": "rent",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Lifestyle",
+              "path": "lifestyle",
+              "text": true,
+              "editable": true
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Lifepath",
+          "items": [
+            {
+              "label": "Cultural origins",
+              "path": "culturalOrigins",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Personality",
+              "path": "personality",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Clothing style",
+              "path": "clothingStyle",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Hairstyle",
+              "path": "hairstyle",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Value most",
+              "path": "valueMost",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Feelings about people",
+              "path": "feelingsPeople",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Most valued person",
+              "path": "valuedPerson",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Most valued possession",
+              "path": "valuedPosession",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Family background",
+              "path": "familyBackground",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Childhood environment",
+              "path": "childhoodEnv",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Family crisis",
+              "path": "familyCrisis",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Life goals",
+              "path": "lifeGoals",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Role lifepath",
+              "path": "roleLifepath",
+              "text": true,
+              "editable": true
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Enemy 1",
+          "items": [
+            {
+              "label": "Who",
+              "path": "enemy1Name",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Who caused it",
+              "path": "enemy1WhoCaused",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "What happened",
+              "path": "enemy1WhatHappen",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "What they can throw at you",
+              "path": "enemy1WhatThrow",
+              "text": true,
+              "editable": true
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Enemy 2",
+          "items": [
+            {
+              "label": "Who",
+              "path": "enemy2Name",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Who caused it",
+              "path": "enemy2WhoCaused",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "What happened",
+              "path": "enemy2WhatHappen",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "What they can throw at you",
+              "path": "enemy2WhatThrow",
+              "text": true,
+              "editable": true
+            }
+          ]
+        },
+        {
+          "type": "stats",
+          "title": "Enemy 3",
+          "items": [
+            {
+              "label": "Who",
+              "path": "enemy3Name",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "Who caused it",
+              "path": "enemy3WhoCaused",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "What happened",
+              "path": "enemy3WhatHappen",
+              "text": true,
+              "editable": true
+            },
+            {
+              "label": "What they can throw at you",
+              "path": "enemy3WhatThrow",
+              "text": true,
+              "editable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "title": "All data",
+      "icon": "star",
+      "widgets": [
+        {
+          "type": "tree"
+        }
+      ]
+    },
+    {
+      "id": "dice",
+      "title": "Dice",
+      "icon": "dice",
+      "widgets": [
+        {
+          "type": "dice"
+        }
+      ]
+    }
+  ]
+}

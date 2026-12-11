@@ -314,6 +314,27 @@ def test_pf2_ct_hit_points_and_ac():
     assert e["status"] == "Moderate"
 
 
+def test_cyberpunk_ct_hit_points_left_and_wound_states():
+    """Cyberpunk RED stores the hit points left; foes only show their wound state."""
+    s = Store()
+    def entry(n, cur, **kw):
+        s.put(f"combattracker.list.id-0000{n}", {
+            "name": ["string", f"E{n}"], "hpCurrent": ["number", cur], "hpMax": ["number", 35],
+            "initresult": ["number", 20 - n], "friendfoe": ["string", "foe"],
+            **{k: ["string", v] for k, v in kw.items()}})
+    entry(1, 30, friendfoe="friend")
+    entry(2, 35)
+    entry(3, 18)
+    entry(4, 17, health="Healthy")   # FGU's own text can be out of date
+    entry(5, 0)
+    entry(6, 0, health="Rezzed")
+    es = ct_view(s)["entries"]
+    assert es[0]["hp"] == {"total": 35, "wounds": 5, "temp": None}
+    assert all("hp" not in e for e in es[1:])
+    assert [e["status"] for e in es] == ["Lightly Wounded", "Healthy", "Lightly Wounded", "Seriously Wounded",
+                                        "Mortally Wounded", "Derezzed"]
+
+
 def test_daggerheart_ct_nested_hit_points():
     """Daggerheart nests the CT's hit points: hp.total, hp.wounds."""
     s = Store()
@@ -324,3 +345,86 @@ def test_daggerheart_ct_nested_hit_points():
         "link": ["windowreference", ["charsheet", RUVEN]]})
     e = ct_view(s)["entries"][0]
     assert e["hp"]["total"] == 6 and e["hp"]["wounds"] == 2
+
+
+def restart(tmp_path, campaign, campaign_id="", keep_hello=False, characters=None):
+    """FGU loads a campaign, then the companion starts and a device rejoins
+    before FGU has answered."""
+    rig = Rig(tmp_path)
+    rig.fake.campaign, rig.fake.campaign_id = campaign, campaign_id
+    if not keep_hello:   # a long session: "hello" dropped out of the journal
+        rig.fake.events = [e for e in rig.fake.events if '"hello"' not in e]
+    if characters is not None:
+        rig.fake.store.put("charsheet", characters)
+    rig.fake.flush()
+    rig.hub.poll_fgu()
+    assert not rig.hub.synced
+    c = Client()
+    rig.hub.connect(c)
+    dev = rig.registry.get("dev1")
+    rig.hub.handle(c, {"t": "hello", "device_id": "dev1", "name": "Tablet 1", "token": dev.token if dev else ""})
+    return rig, c
+
+
+def test_saved_characters_wait_until_the_campaign_is_known(tmp_path):
+    rig, c = restart(tmp_path, "A", "a1")
+    rig.step()
+    rig.hub.handle(c, {"t": "claim", "actor": RUVEN})
+
+    # The same campaign: nothing until FGU answers, then the character is back.
+    rig, c = restart(tmp_path, "A", "a1")
+    assert last(c, "welcome")["actors"] == [] and last(c, "characters")["list"] == []
+    assert not all_of(c, "tree")
+    rig.step()
+    assert last(c, "actors")["actors"] == [RUVEN] and last(c, "tree")["path"] == RUVEN
+    assert last(c, "characters")["list"]
+    assert last(c, "status")["campaign_id"] == "a1"
+
+    # Another campaign, with the same name and characters: never handed over.
+    rig, c = restart(tmp_path, "A", "b2")
+    assert last(c, "welcome")["actors"] == []
+    rig.step()
+    assert not any(m["actors"] for m in all_of(c, "actors")) and not all_of(c, "tree")
+    assert rig.registry.get("dev1").actors == []
+    assert all(not ch["holders"] for ch in last(c, "characters")["list"])
+
+
+def test_without_an_id_the_campaign_name_decides(tmp_path):
+    rig, c = restart(tmp_path, "A")
+    rig.step()
+    rig.hub.handle(c, {"t": "claim", "actor": RUVEN})
+    rig, c = restart(tmp_path, "A")
+    rig.step()
+    assert last(c, "actors")["actors"] == [RUVEN]
+    for other in ("", "B"):   # one we can't name isn't trusted either
+        rig, c = restart(tmp_path, "A")
+        rig.step()
+        rig.hub.handle(c, {"t": "claim", "actor": RUVEN})
+        rig, c = restart(tmp_path, other)
+        rig.step()
+        assert rig.registry.get("dev1").actors == [], other
+
+
+def test_a_character_that_is_gone_is_freed(tmp_path):
+    rig, c = restart(tmp_path, "A", "a1")
+    rig.step()
+    rig.hub.handle(c, {"t": "claim", "actor": RUVEN})
+    rig, c = restart(tmp_path, "A", "a1", characters={"id-00099": {"name": ["string", "Newcomer"]}})
+    rig.step()
+    assert rig.registry.get("dev1").actors == []
+    assert [ch["name"] for ch in last(c, "characters")["list"]] == ["Newcomer"]
+
+
+def test_switching_campaign_while_playing_frees_the_character(rig):
+    c = rig.client()
+    rig.fake.campaign, rig.fake.campaign_id = "A", "a1"
+    rig.fake.start()
+    rig.step()
+    rig.hub.handle(c, {"t": "claim", "actor": RUVEN})
+    rig.fake.start()   # the GM reloads the same campaign
+    rig.step()
+    assert last(c, "actors")["actors"] == [RUVEN]
+    rig.fake.campaign, rig.fake.campaign_id = "B", "b2"
+    rig.fake.start()
+    rig.step()
+    assert last(c, "actors")["actors"] == []
