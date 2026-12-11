@@ -10,7 +10,7 @@ import 'settings.dart';
 import 'tree.dart';
 
 /// This app's version (same as pubspec.yaml; tools/check_version.py checks).
-const appVersion = '0.4.8';
+const appVersion = '0.4.9';
 
 /// True when version [a] is older than [b] ("0.1.9" < "0.2.0").
 bool isOlderVersion(String a, String b) {

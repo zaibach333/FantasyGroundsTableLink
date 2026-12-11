@@ -1,7 +1,7 @@
 name: tablelink_player
 description: "TableLink player app: your Fantasy Grounds character sheet at the table."
 publish_to: 'none'
-version: 0.4.8+6
+version: 0.4.9+7
 
 environment:
   sdk: ^3.13.0

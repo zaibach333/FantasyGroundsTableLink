@@ -23,7 +23,7 @@
 local INBOX_FILE = "TableLink_inbox.json";
 local OUTBOX_FILE = "TableLink_outbox.json";
 local FORMAT_VERSION = 1;
-local EXTENSION_VERSION = "0.4.8";   -- same as extension.xml (tools/check_version.py checks)
+local EXTENSION_VERSION = "0.4.9";   -- same as extension.xml (tools/check_version.py checks)
 local MAX_EVENTS = 400;              -- events kept in the outbox journal
 local COMPANION_STALE_SECONDS = 60;  -- companion heartbeats every 15s
 
