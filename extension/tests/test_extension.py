@@ -181,6 +181,7 @@ class ExportTests(unittest.TestCase):
         out = self.h.outbox()
         self.assertEqual(out["ruleset"], "5E")
         self.assertIn("attack", out["kinds"])          # in every outbox write, not only in "hello"
+        self.assertEqual((out["campaign"], out["campaignid"]), ("", ""))   # an FGU that tells neither
         types = [e["type"] for e in out["events"]]
         self.assertEqual(types[:2], ["hello", "snapshot"])
         snap = self.h.snapshot()
@@ -215,6 +216,18 @@ class ExportTests(unittest.TestCase):
         msg = self.h.events("chat")[-1]["msg"]
         self.assertEqual(msg["total"], 17)
         self.assertEqual(msg["dice"], [{"type": "d20", "result": 14}])
+
+    def test_campaign_name_and_id_go_in_every_write(self):
+        E = self.h.E
+        E.Session.CampaignName = 'Dock "9" \\ Heist'
+        E.CampaignRegistry = self.h.lua.table()
+        self.h.command("ping")
+        out = self.h.outbox()
+        self.assertEqual(out["campaign"], 'Dock "9" \\ Heist')
+        self.assertRegex(out["campaignid"], r"^[0-9a-f-]{10,}$")
+        self.assertEqual(E.CampaignRegistry.tablelinkid, out["campaignid"])   # kept by FGU
+        self.h.command("ping")
+        self.assertEqual(self.h.outbox()["campaignid"], out["campaignid"])
 
     def test_chat_dice_restored_when_fgu_strips_them(self):
         """FGU's receive callback gets no dice (just hasdice); dice come from the built action message."""

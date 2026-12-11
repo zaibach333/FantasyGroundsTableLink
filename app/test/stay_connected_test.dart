@@ -56,6 +56,48 @@ void main() {
     }
   });
 
+  test('while FGU has not answered, characters are neither taken back nor forgotten', () async {
+    final (link, sent) = await rejoiningLink({
+      'played:gm:8765': jsonEncode({'campaign': 'A', 'campaignId': 'a1', 'actors': {ruven: 'Ruven'}}),
+    });
+    link.handleMessage({
+      ...msg(welcome()),
+      'status': {'fgu': true, 'synced': false, 'ruleset': '', 'campaign': '', 'campaign_id': ''},
+    });
+    link.handleMessage(msg({'t': 'characters', 'list': [], 'companions': []}));
+    expect(sent.where((m) => m['t'] == 'claim'), isEmpty);
+    expect(link.settings.playedAt('gm:8765').actors, {ruven: 'Ruven'});
+    link.handleMessage({'t': 'status', 'fgu': true, 'synced': true, 'campaign': 'A', 'campaign_id': 'a1'});
+    link.handleMessage(msg(characters('Ruven')));
+    expect(sent.where((m) => m['t'] == 'claim').single['actor'], ruven);
+  });
+
+  test("the campaign's id decides, even when its name and the character's match", () async {
+    for (final (id, taken) in [('a1', true), ('b2', false)]) {
+      final (link, sent) = await rejoiningLink({
+        'played:gm:8765': jsonEncode({'campaign': 'A', 'campaignId': 'a1', 'actors': {ruven: 'Ruven'}}),
+      });
+      final w = msg(welcome());
+      (w['status'] as Map)['campaign_id'] = id;
+      link.handleMessage(w);
+      link.handleMessage(msg(characters('Ruven')));
+      expect(sent.any((m) => m['t'] == 'claim'), taken, reason: id);
+    }
+  });
+
+  testWidgets('another campaign frees the character: the choose screen comes up', (tester) async {
+    final (link, _) = await makeLink();
+    await pumpHome(tester, link, const Size(1280, 900));
+    expect(find.text('Choose your character'), findsNothing);
+    link.handleMessage({'t': 'actors', 'actors': []});
+    link.handleMessage({'t': 'status', 'fgu': true, 'synced': true, 'campaign': 'B', 'campaign_id': 'b2'});
+    link.handleMessage(msg(characters('Somebody')));
+    link.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('Choose your character'), findsOneWidget);
+    expect(find.text('Somebody'), findsOneWidget);
+  });
+
   test('what this device plays is remembered for the next rejoin', () async {
     final (link, _) = await rejoiningLink({});
     link.handleMessage(msg(welcome(actors: [ruven])));

@@ -477,7 +477,7 @@ class _StatusBar extends StatelessWidget {
     String? text;
     if (link.state != LinkState.connected) {
       text = link.lastError ?? 'Reconnecting…';
-    } else if (!link.fguConnected && !link.synced && link.characters.isEmpty) {
+    } else if (!link.synced && link.characters.isEmpty) {
       text = 'Waiting for Fantasy Grounds…';
     }
     if (text == null) return const SizedBox.shrink();
@@ -564,12 +564,14 @@ class _CharacterPicker extends StatelessWidget {
           _StatusBar(link: link),
           Expanded(
             child: link.characters.isEmpty
-                ? const Center(
+                ? Center(
                     child: Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(24),
                       child: Text(
-                        'No characters yet. Ask the GM to load the campaign in Fantasy Grounds '
-                        'with the TableLink extension enabled.',
+                        link.synced
+                            ? 'This campaign has no characters yet.'
+                            : 'The characters show up here once Fantasy Grounds answers. If nothing happens, '
+                                  'ask the GM to load the campaign with the TableLink extension enabled.',
                         textAlign: TextAlign.center,
                       ),
                     ),

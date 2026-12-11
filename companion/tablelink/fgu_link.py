@@ -118,6 +118,8 @@ class OutboxReader:
         self.commandseq = 0           # last inbox command FGU picked up...
         self.inbox_session = ""       # ...from this companion session
         self.ruleset = ""
+        self.campaign = ""            # the loaded campaign's name and own id ('' from older extensions)
+        self.campaign_id = ""
         self.kinds: list[str] | None = None   # action kinds FGU supports (outbox header)
         self.last_change = 0.0
 
@@ -140,6 +142,8 @@ class OutboxReader:
         self.commandseq = commandseq if isinstance(commandseq, int) else 0
         self.inbox_session = str(doc.get("inboxsession") or "")
         self.ruleset = str(doc.get("ruleset") or "")
+        self.campaign = str(doc.get("campaign") or "")
+        self.campaign_id = str(doc.get("campaignid") or "")
         kinds = doc.get("kinds")
         if isinstance(kinds, dict):
             # Older extensions: FGU's JSON encoder wrote the list as {"1": ..., "2": ...}.
