@@ -107,9 +107,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(lastCmd(sent), allOf(containsPair('kind', 'luck'), containsPair('value', 2)));
     expect(lastCmd(sent).containsKey('keys'), isFalse);
-    await tester.tap(find.text('Initiative'));
+    // Initiative rolls from the header and from the Combat tab's Rolls box.
+    expect(find.text('Initiative'), findsNWidgets(2));
+    await tester.tap(find.text('Initiative').first);
     await tester.pump();
     expect(lastCmd(sent), allOf(containsPair('kind', 'init'), containsPair('keys', ['PLUS2'])));
+    await tester.tap(find.text('Initiative').last);
+    await tester.pump();
+    expect(lastCmd(sent), containsPair('kind', 'init'));
     expect(link.diceFor(ruven, {'kind': 'init'}, const []), [10]);
     expect(link.diceFor(ruven, {'kind': 'damage', 'node': '$inv.id-00001'}, const []), [6, 6, 6, 6, 6]);
 
@@ -129,13 +134,25 @@ void main() {
     link.kinds = kinds;
     await pumpHome(tester, link, const Size(1280, 1600));
     expect(find.text('Sniper Rifle'), findsOneWidget);
-    expect(find.text('Knife'), findsNothing);      // in the bag, not equipped
+    // In the bag: listed under "Not equipped", with no Attack, and equipped from there.
+    expect(find.text('NOT EQUIPPED'), findsOneWidget);
+    expect(find.text('Knife'), findsOneWidget);
+    expect(find.text('Spare helmet'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.ancestor(of: find.text('Knife'), matching: find.byType(Row)).first, matching: find.text('Unequipped')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Equipped').last);
+    await tester.pumpAndSettle();
+    expect(lastCmd(sent), allOf(containsPair('path', '$inv.id-00005.carried'), containsPair('value', 0)));
     expect(find.text('Arm blade'), findsOneWidget);   // from the cyberarm
     expect(find.text('Damage 5d6'), findsOneWidget);
     expect(find.text('Ammo: 0/4'), findsOneWidget);
     expect(find.text('Autofire'), findsNothing);
 
+    // Equipped now, so the Knife moves up to Weapons (first by name) with an Attack.
     await tester.tap(find.text('Attack').first);
+    await tester.pump();
+    expect(lastCmd(sent), allOf(containsPair('kind', 'attack'), containsPair('node', '$inv.id-00005')));
+    await tester.tap(find.text('Attack').at(1));
     await tester.pump();
     expect(lastCmd(sent), allOf(containsPair('kind', 'attack'), containsPair('node', '$inv.id-00001')));
     expect(lastCmd(sent).containsKey('range'), isFalse);
@@ -208,9 +225,11 @@ void main() {
     await tester.tap(find.widgetWithText(Tab, 'Gear'));
     await tester.pumpAndSettle();
     expect(find.text('AirHypo'), findsOneWidget);   // gear without a type
-    // 0 is equipped here: the next tap takes it off (1).
-    await tester.tap(find.descendant(of: find.ancestor(of: find.text('Helmet'), matching: find.byType(Row)).first, matching: find.byTooltip('Equipped')));
-    await tester.pump();
+    // 0 is equipped here; the menu takes it off (1, "Unequipped").
+    await tester.tap(find.descendant(of: find.ancestor(of: find.text('Helmet'), matching: find.byType(Row)).first, matching: find.byTooltip('Equipped: tap to change')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unequipped').last);
+    await tester.pumpAndSettle();
     expect(lastCmd(sent), allOf(containsPair('path', '$inv.id-00007.carried'), containsPair('value', 1)));
   });
 }
