@@ -227,12 +227,17 @@ def test_websocket_round_trip(tmp_path):
 
     rig = Rig(tmp_path)
     rig.step()
+    # A free port: a fixed one can belong to something else on the machine.
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
 
     async def go():
-        server = asyncio.create_task(run_server(rig.hub, "127.0.0.1", 18765))
+        server = asyncio.create_task(run_server(rig.hub, "127.0.0.1", port))
         await asyncio.sleep(0.2)
         try:
-            async with connect("ws://127.0.0.1:18765") as ws:
+            async with connect(f"ws://127.0.0.1:{port}") as ws:
                 await ws.send(json.dumps({"t": "hello", "device_id": "d", "name": "WS"}))
                 got = [json.loads(await asyncio.wait_for(ws.recv(), 5)) for _ in range(6)]
                 assert got[0]["t"] == "welcome"

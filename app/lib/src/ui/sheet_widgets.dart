@@ -237,6 +237,19 @@ String choiceText(SheetCtx ctx, Map<String, dynamic> spec, String value) {
 
 // ---------------------------------------------------------------- header stat
 
+/// A stat box's label; with `rolls` a small die after it, so a box that rolls
+/// on a tap (Initiative, Death save) doesn't look like one that only shows a
+/// number.
+Widget _label(BuildContext context, String text, {bool rolls = false}) {
+  final style = Theme.of(context).textTheme.labelSmall;
+  if (!rolls) return Text(text, style: style);
+  return Row(mainAxisSize: MainAxisSize.min, children: [
+    Flexible(child: Text(text, style: style)),
+    const SizedBox(width: 3),
+    Icon(Icons.casino, size: (style?.fontSize ?? 11) + 2, color: Theme.of(context).colorScheme.primary),
+  ]);
+}
+
 class HeaderStat extends StatelessWidget {
   const HeaderStat({super.key, required this.ctx, required this.spec});
   final SheetCtx ctx;
@@ -265,7 +278,7 @@ class HeaderStat extends StatelessWidget {
         border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('${spec['label']}', style: Theme.of(context).textTheme.labelSmall),
+        _label(context, '${spec['label']}', rolls: spec['action'] is Map),
         Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       ]),
     );
@@ -609,8 +622,10 @@ class _ProfDot extends StatelessWidget {
   }
 }
 
-/// 5E "carried": 0 not carried, 1 carried, 2 equipped. Tap cycles. A pack's
-/// `carriedStates` gives another order (Cyberpunk RED: 0 is equipped).
+/// 5E "carried": 0 not carried, 1 carried, 2 equipped. A pack's
+/// `carriedStates` gives another order (Cyberpunk RED: 0 is equipped, 1
+/// unequipped, 2 at home). Shows the state's name under its icon, and a tap
+/// opens a menu of the states, so it reads as the equip switch it is.
 class _CarriedIcon extends StatelessWidget {
   const _CarriedIcon({required this.ctx, required this.rel, required this.value, this.states});
   final List? states;
@@ -618,17 +633,52 @@ class _CarriedIcon extends StatelessWidget {
   final String rel;
   final num? value;
 
+  static IconData iconFor(String state) => switch (state.toLowerCase()) {
+        'equipped' => Icons.back_hand,
+        'carried' || 'unequipped' => Icons.backpack,
+        'at home' || 'home' => Icons.home_outlined,
+        _ => Icons.block,
+      };
+
   @override
   Widget build(BuildContext context) {
     final v = (value ?? 0).toInt();
-    final names = states ?? const ['Not carried', 'Carried', 'Equipped'];
-    final tip = v >= 0 && v < names.length ? '${names[v]}' : '${names.first}';
-    final icon = switch (tip) { 'Equipped' => Icons.back_hand, 'Carried' => Icons.backpack, _ => Icons.block };
-    return IconButton(
-      tooltip: tip,
-      visualDensity: VisualDensity.compact,
-      icon: Icon(icon, size: 20),
-      onPressed: () => ctx.set(rel, (v + 1) % names.length, vtype: 'number', label: tip),
+    final names = [for (final n in states ?? const ['Not carried', 'Carried', 'Equipped']) '$n'];
+    final current = v >= 0 && v < names.length ? v : 0;
+    final scheme = Theme.of(context).colorScheme;
+    final equipped = names[current].toLowerCase() == 'equipped';
+    return PopupMenuButton<int>(
+      tooltip: '${names[current]}: tap to change',
+      initialValue: current,
+      onSelected: (i) {
+        if (i != current) ctx.set(rel, i, vtype: 'number', label: names[i]);
+      },
+      itemBuilder: (_) => [
+        for (var i = 0; i < names.length; i++)
+          PopupMenuItem<int>(
+            value: i,
+            child: Row(children: [
+              Icon(iconFor(names[i]), size: 20),
+              const SizedBox(width: 10),
+              Text(names[i]),
+              if (i == current) ...[const Spacer(), const Icon(Icons.check, size: 18)],
+            ]),
+          ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: SizedBox(
+          width: 52,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(iconFor(names[current]), size: 20, color: equipped ? scheme.primary : null),
+            Text(names[current],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(fontSize: 9, color: equipped ? scheme.primary : null)),
+          ]),
+        ),
+      ),
     );
   }
 }
@@ -1000,7 +1050,7 @@ class StatsWidget extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text('${i['label']}', style: Theme.of(context).textTheme.labelSmall),
+          _label(context, '${i['label']}', rolls: i['action'] is Map && !_isChoice(i)),
           // A roll with no number of its own ("Facedown") has only its name.
           if (i['path'] != null) Text(_text(i), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
         ]),

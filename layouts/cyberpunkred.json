@@ -127,6 +127,27 @@
       "widgets": [
         {
           "type": "stats",
+          "title": "Rolls",
+          "items": [
+            {
+              "label": "Initiative",
+              "path": "refCurrent",
+              "format": "signed",
+              "action": {
+                "kind": "init"
+              }
+            },
+            {
+              "label": "Death save",
+              "path": "deathSave",
+              "action": {
+                "kind": "death"
+              }
+            }
+          ]
+        },
+        {
+          "type": "stats",
           "title": "Next check",
           "items": [
             {
@@ -416,6 +437,13 @@
                   "equals": "item_ranged"
                 }
               }
+            ],
+            "carried": "carried",
+            "carriedDefault": 1,
+            "carriedStates": [
+              "Equipped",
+              "Unequipped",
+              "At home"
             ]
           }
         },
@@ -880,7 +908,45 @@
             "title": "name",
             "subtitle": "armorType",
             "value": "sp",
-            "valueEditable": true
+            "valueEditable": true,
+            "carried": "carried",
+            "carriedDefault": 1,
+            "carriedStates": [
+              "Equipped",
+              "Unequipped",
+              "At home"
+            ]
+          }
+        },
+        {
+          "type": "list",
+          "title": "Not equipped",
+          "path": "inventorylist",
+          "sort": "name",
+          "filter": [
+            {
+              "field": "gearType",
+              "equals": [
+                "item_ranged",
+                "item_melee",
+                "item_armor"
+              ]
+            },
+            {
+              "field": "carried",
+              "not": 0
+            }
+          ],
+          "row": {
+            "title": "name",
+            "details": true,
+            "carried": "carried",
+            "carriedDefault": 1,
+            "carriedStates": [
+              "Equipped",
+              "Unequipped",
+              "At home"
+            ]
           }
         },
         {
@@ -1965,8 +2031,8 @@
             "carriedDefault": 1,
             "carriedStates": [
               "Equipped",
-              "Carried",
-              "Not carried"
+              "Unequipped",
+              "At home"
             ]
           }
         },
@@ -1988,8 +2054,8 @@
             "carriedDefault": 1,
             "carriedStates": [
               "Equipped",
-              "Carried",
-              "Not carried"
+              "Unequipped",
+              "At home"
             ]
           }
         },
@@ -2016,8 +2082,8 @@
             "carriedDefault": 1,
             "carriedStates": [
               "Equipped",
-              "Carried",
-              "Not carried"
+              "Unequipped",
+              "At home"
             ]
           }
         },
