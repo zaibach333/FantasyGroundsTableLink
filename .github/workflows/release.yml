@@ -75,6 +75,7 @@ jobs:
         with:
           name: web-app
           path: app/build/web
+          retention-days: 7
           if-no-files-found: error
 
   companion:
@@ -135,6 +136,7 @@ jobs:
         with:
           name: ${{ matrix.binary }}
           path: dist/FGUTableLink-Companion*
+          retention-days: 7
           if-no-files-found: error
 
   app-android:
@@ -178,6 +180,7 @@ jobs:
         with:
           name: FGUTableLink.apk
           path: dist/FGUTableLink.apk
+          retention-days: 7
           if-no-files-found: error
 
   app-windows:
@@ -191,7 +194,7 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
-          cache: true
+          cache: false   # a tag's cache can't be reused by later tags (~2 GB each)
       - name: Build Windows app
         working-directory: app
         shell: pwsh
@@ -203,6 +206,7 @@ jobs:
         with:
           name: FGUTableLink-Windows.zip
           path: dist/FGUTableLink-Windows.zip
+          retention-days: 7
           if-no-files-found: error
 
   app-macos:
@@ -216,7 +220,7 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
-          cache: true
+          cache: false   # a tag's cache can't be reused by later tags (~2 GB each)
       - name: Build macOS app (universal)
         working-directory: app
         run: |
@@ -228,6 +232,7 @@ jobs:
         with:
           name: FGUTableLink-macOS.zip
           path: dist/FGUTableLink-macOS.zip
+          retention-days: 7
           if-no-files-found: error
 
   app-linux:
@@ -256,6 +261,7 @@ jobs:
         with:
           name: FGUTableLink-Linux.tar.gz
           path: dist/FGUTableLink-Linux.tar.gz
+          retention-days: 7
           if-no-files-found: error
 
   release:
@@ -297,6 +303,7 @@ jobs:
         with:
           name: FGUTableLink-all
           path: dist/
+          retention-days: 7
       - name: Create draft release
         if: startsWith(github.ref, 'refs/tags/')
         env:
